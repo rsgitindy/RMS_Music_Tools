@@ -1,0 +1,2 @@
+# Status — 2026-11-29
+Initial source and CI configuration authored; compilation and tests not yet verified. No APK or release signing key. Implemented basic chromatic pitch detection, large display, reference/tolerance settings and simulated strobe bands. Missing true harmonic strobe, target lock, sensitivity UI, transposition, presets, pitch pipe and temperaments. Next: inspect CI results, fix build errors, test physical phone, profile pitch accuracy/latency and lifecycle, then establish signing. Do not describe this as production ready.

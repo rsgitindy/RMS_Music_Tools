@@ -1,0 +1,2 @@
+# Build and release
+CI builds debug APK and uploads artifact on successful tests. Debug builds are for testing only and CI debug keys may change. Before distribution create a permanent release keystore outside Git, back it up securely, configure encrypted CI secrets and signed release build, verify signature and upgrade compatibility. Publish versioned APK and SHA-256 checksum in GitHub Releases only after acceptance. No release signing configured yet.

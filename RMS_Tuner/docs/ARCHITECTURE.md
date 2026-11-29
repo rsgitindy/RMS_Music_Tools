@@ -1,0 +1,2 @@
+# Architecture
+Native Kotlin Activity and Canvas view; AudioRecord PCM mono 48 kHz on worker thread, 4096-sample rolling window and 1024-sample hop. YIN normalized difference and interpolation; equal-tempered note conversion. UI on main thread. SharedPreferences for settings. Strobe-style animation uses estimated cents, not harmonic phase. Profile CPU, lifecycle, noise and octave errors before release. Low-frequency limit currently about 25 Hz, unverified.

@@ -1,0 +1,2 @@
+# Design specification
+Classic DaTuner-inspired usability, original implementation. Black screen, oversized note/octave, green within ±3 cents default, clear flat/sharp labels, cents and Hz, minimal settings, screen awake, portrait and landscape. Target startup under 1 second, pitch acquisition 50–150 ms for most instruments, 60 FPS animation, 25–5000 Hz range and 0.1-cent display resolution (not accuracy guarantee). All targets unverified. No ads or internet. Future target lock, true harmonic strobe, sensitivity, presets and transposition.

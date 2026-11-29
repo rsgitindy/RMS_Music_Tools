@@ -1,0 +1,2 @@
+# Test plan
+Unit tests: reference, octave, silence, synthetic sine. Extend to detuned tones, harmonics, noise, low bass and high pitches. On Samsung test permission denial/regrant, resume, rotation, screen awake, microphone interruption, battery and CPU, readability at music-stand distance. Measure latency and cents against calibrated source across range; test actual instruments and ambient noise. Verify release signing and upgrade retains preferences. Record results before publication.
