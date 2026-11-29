@@ -1,4 +1,6 @@
 # Changelog
+## 0.3.0-dev
+Stage spectral engine, harmonic candidates, tracked pitch preference, ambiguity rejection, Focus frequency search, microphone source fallback, instrument profiles and background learning. Normal retains YIN. CI/device validation pending.
 ## 0.2.1-dev
 Bounded adaptive sensitivity, independent pitch analysis, hysteresis, reset control, yellow threshold, stricter YIN confidence, adjustable note confirmation, outlier rejection and regression tests. Device validation pending.
 ## 0.2.0-dev
