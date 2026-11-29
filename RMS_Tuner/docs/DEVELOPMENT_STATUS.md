@@ -1,2 +1,5 @@
 # Status — 2026-11-29
 0.1.0 user reported working. 0.2.0 source implements approved response, hold, sensitivity, concert pitch target, display and screen awake changes. Build and device tests pending. 48 kHz capture retained. Target mode rejects detected fundamentals outside ±75 cents; not a polyphonic selective detector. Automatic sensitivity uses a simple adaptive noise floor; test in ensemble noise. Strobe is simulated. Debug signing may differ between CI builds; permanent signing remains pending. Next validate CI, device responsiveness, hold, sensitivity, target and awake toggle. Main branch untouched.
+
+## 0.2.1
+Automatic threshold bounded to −75 to −50 dBFS; strong unpitched sounds do not raise it. Pitch analyzed independently. Note stability defaults to 100 ms, adjustable 50–350 ms. Yellow threshold and reset in settings. Test sustained 440 Hz with household noise, isolated octave errors, real note changes, quiet recovery and manual threshold. Confidence and octave rejection are heuristic, not polyphonic separation. CI and device validation pending.

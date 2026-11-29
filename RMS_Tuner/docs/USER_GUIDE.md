@@ -1,2 +1,5 @@
 # User guide
 Install the development APK and grant microphone permission. Auto detects nearest note; tap Auto/Target to lock the last detected note or select a sounding concert pitch C1–B7. Locked mode rejects unrelated detected pitches outside ±75 cents. Settings: display response 25–1000 ms (250 default), automatic or manual sensitivity (dBFS), hold last reading, keep screen awake, A4 reference, tolerance and simulated strobe. Green means in tune; amber means flat or sharp. HOLD retains last reading during silence. Meter shows relative digital level, not acoustic SPL. Debug APK may require uninstalling previous debug version if signatures differ.
+
+## 0.2.1
+Automatic threshold bounded to −75 to −50 dBFS; strong unpitched sounds do not raise it. Pitch analyzed independently. Note stability defaults to 100 ms, adjustable 50–350 ms. Yellow threshold and reset in settings. Test sustained 440 Hz with household noise, isolated octave errors, real note changes, quiet recovery and manual threshold. Confidence and octave rejection are heuristic, not polyphonic separation. CI and device validation pending.

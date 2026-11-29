@@ -18,7 +18,7 @@ object Pitch {
  val d=DoubleArray(maxLag+1);var sum=0.0
  for(t in 1..maxLag){var v=0.0;for(i in 0 until half){val z=x[i]-x[i+t];v+=z*z};sum+=v;d[t]=if(sum>0)v*t/sum else 1.0}
  var t=minLag
- while(t<maxLag-1){if(d[t]<0.15){while(t<maxLag-1&&d[t+1]<d[t])t++;val a=d[t-1];val b=d[t];val c=d[t+1];val den=a-2*b+c;val shift=if(abs(den)>1e-12)(0.5*(a-c)/den).coerceIn(-0.5,0.5) else 0.0;return rate/(t+shift)};t++}
+ while(t<maxLag-1){if(d[t]<0.12){while(t<maxLag-1&&d[t+1]<d[t])t++;val a=d[t-1];val b=d[t];val c=d[t+1];val den=a-2*b+c;val shift=if(abs(den)>1e-12)(0.5*(a-c)/den).coerceIn(-0.5,0.5) else 0.0;return rate/(t+shift)};t++}
  return null
  }
 }
@@ -29,7 +29,38 @@ class Response {
  fun reset(){values.clear();note=null;changed=false}
  fun add(r:Reading,now:Long,interval:Int,a4:Double,target:Int?):Reading{
  val key=r.note+r.octave;changed=key!=note;if(changed){values.clear();note=key}
- values.addLast(now to ln(r.hz));while(values.size>1&&now-values.first.first>interval)values.removeFirst()
+ val log=ln(r.hz);val median=values.map{it.second}.sorted().let{if(it.isEmpty())log else it[it.size/2]};if(values.size>=3&&abs(log-median)*1200/ln(2.0)>25){return Pitch.targetReading(exp(median),a4,target)?:r};values.addLast(now to log);while(values.size>1&&now-values.first.first>interval)values.removeFirst()
  return Pitch.targetReading(exp(values.map{it.second}.average()),a4,target)?:r
+ }
+}
+
+class NoiseGate {
+ private var floor=-75.0
+ private var active=false
+ fun reset(){floor=-75.0;active=false}
+ fun update(db:Double,pitched:Boolean,automatic:Boolean,manual:Double):Double {
+  if(automatic&&!pitched){
+   if(db<floor)floor+=(db-floor)*.12
+   else if(db<floor+12)floor+=(db-floor)*.002
+   floor=floor.coerceIn(-90.0,-60.0)
+  }
+  return if(automatic)(floor+10).coerceIn(-75.0,-50.0) else manual
+ }
+ fun accept(db:Double,gate:Double):Boolean {active=db>=gate-(if(active)3.0 else 0.0);return active}
+}
+class NoteTracker {
+ private var accepted:String?=null
+ private var candidate:String?=null
+ private var since=0L
+ private var last=0L
+ fun reset(){accepted=null;candidate=null;since=0;last=0}
+ fun accept(r:Reading?,now:Long,confirmation:Int):Reading? {
+  if(r==null){candidate=null;return null}
+  val key=r.note+r.octave
+  if(key==accepted){candidate=null;last=now;return r}
+  if(key!=candidate||now-last>150){candidate=key;since=now}
+  last=now
+  if(now-since>=confirmation){accepted=key;candidate=null;return r}
+  return null
  }
 }
