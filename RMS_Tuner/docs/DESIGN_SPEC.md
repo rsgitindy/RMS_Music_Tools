@@ -1,2 +1,5 @@
 # Design specification
 Classic high-contrast original tuner: black, large note, amber out of tune and green in tune, rectangular slider at bottom, dBFS meter and threshold at left. Fast 48 kHz capture independent of adjustable display averaging 25–1000 ms, default 250. Hold last reading indefinitely by default; freeze strobe on hold. Auto or manual sensitivity. Auto chromatic, lock current, or select concert note. Keep screen awake enabled by default, configurable and persistent. No network or ads. Performance targets require measurement; strobe is simulated.
+
+## Continuous pitch tracking — v0.3.1 requirement (pending)
+Follow coherent pitch adjustments, gradual or abrupt, and vibrato while a note is sustained, without requiring silence. Reacquire valid sustained pitch within a bounded time. Separate note-name confirmation from within-note cents tracking and display refresh. Preserve Stage/Focus noise rejection and intentional last-reading hold during actual signal loss. Exact recovery targets to be established through testing.
