@@ -3,3 +3,6 @@ Classic high-contrast original tuner: black, large note, amber out of tune and g
 
 ## Continuous pitch tracking — v0.3.1 requirement (pending)
 Follow coherent pitch adjustments, gradual or abrupt, and vibrato while a note is sustained, without requiring silence. Reacquire valid sustained pitch within a bounded time. Separate note-name confirmation from within-note cents tracking and display refresh. Preserve Stage/Focus noise rejection and intentional last-reading hold during actual signal loss. Exact recovery targets to be established through testing.
+
+## Pending circular display redesign
+Use a circular main indicator with two or three concentric rows of turntable-style strobe marks. Maximize detected note size inside the circle; retain high contrast and green/amber tuning feedback. In horizontal mode rotate only the main indicator assembly 90 degrees to remain readable; do not reflow or reposition other controls relative to the portrait layout. Proposed optional realistic turntable theme (brushed metal, dark platter, illuminated marks) is a visual concept pending approval, not a requirement to add decorative controls. Proposed strobe direction: clockwise sharp, counterclockwise flat, stationary in tune; preserve hold behavior.
