@@ -6,7 +6,7 @@ on:
     paths: ['RMS_Tuner/**', '.github/workflows/rms-tuner-build.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,3 +31,11 @@ jobs:
         with:
           name: RMS-Tuner-dev
           path: RMS_Tuner/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish RMS Tuner 0.3.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/add-rms-tuner' && contains(github.event.head_commit.message, '[publish-tuner-0.3.0]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk RMS-Tuner-0.3.0.apk
+          gh release create rms-tuner-v0.3.0 RMS-Tuner-0.3.0.apk --target "$GITHUB_SHA" --title 'RMS Tuner v0.3.0 — Stage & Noise Rejection' --notes-file RELEASE_NOTES_0.3.0.md

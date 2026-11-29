@@ -1,0 +1,3 @@
+# RMS Tuner 0.3.0 — Stage & Noise Rejection
+
+Stable field-testing baseline. Normal retains YIN; Stage adds FFT harmonic scoring, pitch continuity and ambiguity rejection; Focus restricts candidate pitches to the selected note. Includes instrument profiles, background learning and microphone capture fallbacks. Default Stage / Universal. Single microphone cannot isolate arbitrary overlapping instruments. Field testing and performance validation remain ongoing. APK is debug-signed for sideloading, not a Play Store production package. Signature mismatch may require uninstalling the previous build (settings may be lost).
