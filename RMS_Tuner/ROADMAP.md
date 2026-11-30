@@ -4,7 +4,7 @@
 3. Add target lock, sensitivity controls, transposition, pitch pipe, temperaments and presets without clutter.
 4. Establish permanent signing and publish tested APK.
 
-## Next incremental release — v0.3.1
+## Historical v0.3.1 proposal
 Priority: correct sustained-note pitch tracking and bounded reacquisition without degrading Stage noise rejection. See docs/DEVELOPMENT_STATUS.md for defect and regression plan. Continue Android-only field testing; defer implementation until authorized.
 
 - Pending v0.3.1 display redesign: circular strobe indicator and orientation-only rotation; evaluate optional realistic turntable theme separately before implementation.

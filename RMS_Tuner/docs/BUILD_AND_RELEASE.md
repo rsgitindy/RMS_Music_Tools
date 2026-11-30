@@ -1,2 +1,4 @@
 # Build and release
+The feature-branch workflow verifies APK metadata and the debug signature and uploads the APK, JUnit XML and emulator screenshots as development artifacts. The published v0.3.0 APK and clean-runner development builds use different debug certificates. Android requires uninstalling a mismatched installation before sideloading. Uninstalling clears local preferences.
+
 CI builds debug APK and uploads artifact on successful tests. Debug builds are for testing only and CI debug keys may change. Before distribution create a permanent release keystore outside Git, back it up securely, configure encrypted CI secrets and signed release build, verify signature and upgrade compatibility. Publish versioned APK and SHA-256 checksum in GitHub Releases only after acceptance. No release signing configured yet.

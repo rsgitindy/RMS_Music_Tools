@@ -45,6 +45,9 @@ internal class Turntable(
     private var xOrigin = 0f
     private var yOrigin = 0f
     private var minimumTouch = 0
+    private var lastMeterPaint = 0L
+    private var lastAccessibilityUpdate = 0L
+    private var displayedTargetHz: Double? = null
 
     val reading get() = surface.reading
 
@@ -98,6 +101,7 @@ internal class Turntable(
         surface.reading = null
         surface.live = false
         surface.message = "Listening…"
+        displayedTargetHz = null
         surface.contentDescription = surface.message
         surface.invalidate()
     }
@@ -113,11 +117,11 @@ internal class Turntable(
 
     fun show(reading: Reading, targetHz: Double) {
         surface.reading = reading
-        surface.contentDescription = format("%s%d, %.2f hertz, %+.1f cents, target %.2f hertz",
-            reading.note, reading.octave, reading.hz, reading.cents, targetHz)
+        displayedTargetHz = targetHz
     }
 
     fun signal(live: Boolean, cents: Double?, hold: Boolean, status: String) {
+        val stateChanged = surface.live != live || surface.message != status || (!hold && surface.reading != null && !live)
         if (!live && surface.live && hold) {
             surface.reading = surface.reading?.copy(cents = surface.motionCents)
         }
@@ -125,12 +129,23 @@ internal class Turntable(
         cents?.let { surface.motionCents = it }
         surface.message = status
         if (!live && !hold) surface.reading = null
-        if (!live) {
+        val now = SystemClock.uptimeMillis()
+        if (stateChanged || now - lastAccessibilityUpdate >= 250) {
+            lastAccessibilityUpdate = now
             val r = surface.reading
-            surface.contentDescription = if (r == null) status
-                else format("%s. Holding %s%d, %.2f hertz, %+.1f cents", status, r.note, r.octave, r.hz, r.cents)
+            val level = if (surface.level < -60) "Input below −60 dBFS" else format("Input %.0f dBFS", surface.level)
+            val pitch = if (r == null) status else {
+                val qualifier = if (live) "" else "Holding "
+                val error = if (live) surface.motionCents else r.cents
+                qualifier + format("%s%d, %.2f hertz, %+.1f cents", r.note, r.octave, r.hz, error)
+            }
+            val target = displayedTargetHz?.takeIf { r != null }?.let { format(". Target %.2f hertz", it) } ?: ""
+            surface.contentDescription = "$pitch$target. $level"
         }
-        surface.invalidate()
+        if (stateChanged || live || now - lastMeterPaint >= 80) {
+            lastMeterPaint = now
+            surface.invalidate()
+        }
     }
 
     private fun positions() = if (landscape) LANDSCAPE_CONTROLS else PORTRAIT_CONTROLS
