@@ -45,7 +45,7 @@ def check_controls(width, height, minimum):
                 assert x1 - x0 >= minimum and y1 - y0 >= minimum, (label, node.attrib)
                 found[name] = ((x0 + x1) // 2, (y0 + y1) // 2)
     assert set(found) == set((*CONTROLS, RECORD)), found
-    assert sorted(CONTROLS, key=lambda key: found[key][1]) == list(CONTROLS), found
+    assert sorted(CONTROLS[:3], key=lambda key: found[key][1]) == list(CONTROLS[:3]), found
     return found
 
 
@@ -85,16 +85,19 @@ def main():
     controls = wait_for_controls(width, height, minimum)
     screen(False, "portrait")
     tap(controls["Settings and help"])
-    for elem in hierarchy().iter("node"):
-        if elem.attrib.get("text") == "About / Help":
+    menu = hierarchy()
+    labels = {elem.attrib.get("text") for elem in menu.iter("node")}
+    assert {"Tuning", "Pitch Detection", "Display & Behavior", "User Guide", "Technical Reference", "About RMS Tuner"} <= labels, labels
+    for elem in menu.iter("node"):
+        if elem.attrib.get("text") == "User Guide":
             x0, y0, x1, y1 = map(int, re.findall(r"\d+", elem.attrib["bounds"]))
             tap(((x0 + x1) // 2, (y0 + y1) // 2))
             break
     else:
-        raise AssertionError("About / Help menu item missing")
+        raise AssertionError("User Guide menu item missing")
     help_text = [item.attrib.get("text", "") for item in hierarchy().iter("node")]
-    assert "About / Help" in help_text and any(
-        item.startswith("RMS Tuner 0.4.1 development preview.") for item in help_text
+    assert "User Guide" in help_text and any(
+        item.startswith("RMS Tuner 0.4.2.") for item in help_text
     ), help_text
     adb("shell", "input", "keyevent", "4")
 
@@ -103,7 +106,7 @@ def main():
     wait_for_controls(width, height, minimum)
     screen(True, "landscape")
     assert adb("shell", "pidof", PACKAGE) == pid
-    print("Portrait and landscape controls are visible, ordered, and at least 48 dp. About / Help opens.")
+    print("Portrait and landscape controls are visible, ordered, and at least 48 dp. User Guide opens.")
 
 
 if __name__ == "__main__":

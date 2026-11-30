@@ -39,10 +39,10 @@ jobs:
           name: RMS-Tuner-dev
           path: RMS_Tuner/app/build/outputs/apk/debug/*.apk
       - name: Prepare direct development APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/RMS-Tuner-0.4.1-dev.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/RMS-Tuner-0.4.2.apk
       - uses: actions/upload-artifact@v7
         with:
-          path: RMS_Tuner/app/build/RMS-Tuner-0.4.1-dev.apk
+          path: RMS_Tuner/app/build/RMS-Tuner-0.4.2.apk
           archive: false
       - uses: actions/upload-artifact@v4
         if: always()

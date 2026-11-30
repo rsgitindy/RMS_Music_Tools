@@ -347,7 +347,7 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, (14 * resources.displayMetrics.density).toInt())
             })
         }
-        AlertDialog.Builder(this).setTitle("About / Help")
+        AlertDialog.Builder(this).setTitle("User Guide")
             .setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("Close", null).show()
     }
 
