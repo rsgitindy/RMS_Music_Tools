@@ -35,12 +35,13 @@ internal class Turntable(
     mode: () -> Unit, sensitivity: () -> Unit, record: () -> Unit
 ) : ViewGroup(context) {
     private val surface = DeckSurface(context)
-    private val gear = button("⚙", "Settings and help", settings)
+    private val gear = button("☰", "Settings and help", settings)
     private val a4 = button("", "A4 reference", reference)
     private val detection = button("", "Detection mode", mode)
     private val gate = button("", "Sensitivity", sensitivity)
     private val recordButton = button("", "Record eight seconds of audio", record)
-    private val buttons = listOf(gear, a4, detection, gate)
+    private val buttons = listOf(gear, a4, detection)
+    init { gear.background = null; gate.background = null; gate.alpha = 0.01f }
     private var landscape = false
     private var scale = 1f
     private var xOrigin = 0f
@@ -57,13 +58,15 @@ internal class Turntable(
         addView(surface)
         buttons.forEach { addView(it) }
         addView(recordButton)
+        addView(gate)
         recordingState("Record", true)
     }
 
     fun recordingState(label: String, enabled: Boolean) {
-        recordButton.text = SpannableString("● $label").apply {
-            setSpan(ForegroundColorSpan(0xffff4949.toInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        recordButton.text = ""
+        recordButton.background = null
+        surface.recording = !enabled
+        surface.invalidate()
         recordButton.contentDescription = if (enabled) "Record eight seconds of audio" else label
         recordButton.isEnabled = enabled
     }
@@ -100,7 +103,7 @@ internal class Turntable(
         }
         detection.contentDescription = if (target != null) "Detection mode, Focus, " + Pitch.name(target)
             else "Detection mode, " + mode
-        gate.text = if (automatic) "Sensitivity\nAutomatic ▾" else "Sensitivity\n" + format("%.0f dBFS ▾", threshold)
+        gate.text = ""
         gate.contentDescription = if (automatic) "Sensitivity, automatic" else "Sensitivity, manual threshold $threshold dBFS"
         surface.tolerance = tolerance
         surface.rings = rings
@@ -182,7 +185,8 @@ internal class Turntable(
                 exact((rect.height() * scale).roundToInt().coerceAtLeast(minimumTouch)))
         }
         recordButton.setTextSize(TypedValue.COMPLEX_UNIT_PX, (19 * scale).coerceAtLeast(1f))
-        recordButton.measure(exact((140 * scale).roundToInt().coerceAtLeast(minimumTouch)),
+        gate.measure(exact(((if (landscape) 54 else 320) * scale).roundToInt().coerceAtLeast(minimumTouch)), exact(((if (landscape) 290 else 55) * scale).roundToInt().coerceAtLeast(minimumTouch)))
+        recordButton.measure(exact((43 * scale).roundToInt().coerceAtLeast(minimumTouch)),
             exact((43 * scale).roundToInt().coerceAtLeast(minimumTouch)))
     }
 
@@ -198,8 +202,13 @@ internal class Turntable(
             button.layout(left, top, left + button.measuredWidth, top + button.measuredHeight)
             nextTop = top + button.measuredHeight
         }
-        val recordX = if (landscape) 711f else 109f
-        val recordY = if (landscape) 384f else 176f
+        val gx = if (landscape) 99f else 200f
+        val gy = if (landscape) 225f else 359f
+        val gl = (xOrigin + gx * scale - gate.measuredWidth / 2f).roundToInt()
+        val gt = (yOrigin + gy * scale - gate.measuredHeight / 2f).roundToInt()
+        gate.layout(gl, gt, gl + gate.measuredWidth, gt + gate.measuredHeight)
+        val recordX = if (landscape) 222f else 48f
+        val recordY = if (landscape) 365f else 490f
         val recordLeft = (xOrigin + recordX * scale - recordButton.measuredWidth / 2f).roundToInt()
             .coerceIn(0, (width - recordButton.measuredWidth).coerceAtLeast(0))
         val recordTop = (yOrigin + recordY * scale - recordButton.measuredHeight / 2f).roundToInt()
@@ -212,13 +221,14 @@ internal class Turntable(
 
     private companion object {
         val PORTRAIT_CONTROLS = arrayOf(RectF(267f, 42f, 327f, 92f), RectF(198f, 104f, 360f, 145f),
-            RectF(198f, 153f, 360f, 197f), RectF(198f, 205f, 360f, 254f))
+            RectF(198f, 153f, 360f, 197f))
         val LANDSCAPE_CONTROLS = arrayOf(RectF(777f, 90f, 833f, 144f), RectF(623f, 155f, 833f, 205f),
-            RectF(623f, 219f, 833f, 273f), RectF(623f, 286f, 833f, 354f))
+            RectF(623f, 219f, 833f, 273f))
     }
 }
 
 private class DeckSurface(context: Context) : View(context) {
+    var recording = false
     var reading: Reading? = null
     var live = false
     var level = -120.0
@@ -326,15 +336,26 @@ private class DeckSurface(context: Context) : View(context) {
             fader(c, 99f, 354f, 96f, true, true, tint)
             fader(c, 163f, 354f, 96f, true, false, tint)
             platter(c, 416f, 210f, 178f, tint)
-            tonearm(c, 463f, 15f, 621f, 387f)
+            tonearm(c, 463f, 24f, 621f, 396f)
+            recordLight(c, 222f, 365f)
         } else {
             fader(c, 359f, 54f, 345f, false, true, tint)
             fader(c, 434f, 54f, 345f, false, false, tint)
-            platter(c, 180f, 676f, 166f, tint)
-            tonearm(c, 233f, 495f, 377f, 834f)
+            platter(c, 184.5f, 676f, 166f, tint)
+            tonearm(c, 237.5f, 495f, 381.5f, 834f)
+            recordLight(c, 48f, 490f)
         }
         c.restore()
         if (live || abs(motion.reflection) > 0f) postInvalidateOnAnimation()
+    }
+
+    private fun recordLight(c: Canvas, x: Float, y: Float) {
+        p.color = 0xff171717.toInt()
+        c.drawCircle(x, y, 15f, p)
+        p.color = 0xffb5aaa0.toInt()
+        c.drawCircle(x, y, 12f, p)
+        p.color = if (recording) 0xffff4545.toInt() else 0xff8d2020.toInt()
+        c.drawCircle(x, y, 8f, p)
     }
 
     private fun platter(c: Canvas, x: Float, y: Float, radius: Float, tint: Int) {
@@ -489,6 +510,9 @@ private class DeckSurface(context: Context) : View(context) {
         p.color = 0xafffffff.toInt()
         p.strokeWidth = 1f
         c.drawLine(0f, -11f, 0f, 11f, p)
+        if (dot == null) {
+            label(c, "*", 0f, 7f, 22f, 0xff292522.toInt(), true)
+        }
         if (dot != null) {
             p.color = 0xff302b22.toInt()
             c.drawCircle(0f, 0f, 7f, p)

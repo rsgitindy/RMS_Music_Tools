@@ -106,13 +106,70 @@ class MainActivity : Activity() {
 
     private fun gear() {
         AlertDialog.Builder(this).setTitle("RMS Tuner")
-            .setItems(arrayOf("Settings", "Concert pitch target", "About / Help")) { _, index ->
+            .setItems(arrayOf("Tuning", "Pitch Detection", "Display & Behavior", "User Guide", "Technical Reference", "About RMS Tuner")) { _, index ->
                 when (index) {
-                    0 -> settings()
-                    1 -> chooseTarget()
-                    2 -> help()
+                    0 -> tuningMenu()
+                    1 -> detectionMenu()
+                    2 -> displayMenu()
+                    3 -> help()
+                    4 -> technicalReference()
+                    5 -> AlertDialog.Builder(this).setTitle("About RMS Tuner")
+                        .setMessage("Version 0.4.2\nAndroid chromatic strobe tuner\nRMS Music Tools")
+                        .setPositiveButton("Close", null).show()
                 }
             }.show()
+    }
+
+    private fun tuningMenu() {
+        AlertDialog.Builder(this).setTitle("Tuning").setItems(arrayOf(
+            "Instrument and temperament · " + InstrumentProfiles.names[config.profile],
+            "A4 reference · " + config.a4 + " Hz", "Concert pitch target",
+            "In-tune tolerance · ±" + config.tolerance + " cents")) { _, i ->
+            when(i) { 0 -> settings(); 1 -> reference(); 2 -> chooseTarget(); 3 -> numericPreference(0) }
+        }.show()
+    }
+
+    private fun detectionMenu() {
+        AlertDialog.Builder(this).setTitle("Pitch Detection").setItems(arrayOf(
+            "Detection mode · " + config.mode, "Sensitivity · " + if (config.automatic) "Automatic" else "Manual",
+            "Note stability · " + config.stability + " ms", "Learn / clear background")) { _, i ->
+            when(i) { 0, 3 -> chooseStage(); 1 -> sensitivity(); 2 -> numericPreference(1) }
+        }.show()
+    }
+
+    private fun numericPreference(which: Int) {
+        val p = panel()
+        val labels = arrayOf("In-tune tolerance (cents)", "Note stability (ms)", "Display averaging and refresh (ms)")
+        val values = arrayOf(config.tolerance.toString(), config.stability.toString(), config.interval.toString())
+        val field = p.field(labels[which], values[which])
+        dialog(labels[which], p) {
+            config = when(which) {
+                0 -> config.copy(tolerance = field.number(.5, 15.0, config.tolerance))
+                1 -> config.copy(stability = field.number(50.0, 350.0, config.stability.toDouble()).toInt())
+                else -> config.copy(interval = field.number(25.0, 1000.0, config.interval.toDouble()).toInt())
+            }
+            save()
+        }
+    }
+
+    private fun displayMenu() {
+        val p = panel()
+        p.addView(Button(this).apply { text = "Display averaging and refresh · " + config.interval + " ms"; setOnClickListener { numericPreference(2) } })
+        p.toggle("Hold last reading", config.hold).setOnCheckedChangeListener { _, v -> config = config.copy(hold = v); save(false) }
+        p.toggle("Keep screen awake", awake).setOnCheckedChangeListener { _, v -> awake = v; save(false) }
+        p.toggle("Show strobe rings", strobe).setOnCheckedChangeListener { _, v -> strobe = v; save(false) }
+        AlertDialog.Builder(this).setTitle("Display & Behavior").setView(p).setPositiveButton("Close", null).show()
+    }
+
+    private fun technicalReference() {
+        AlertDialog.Builder(this).setTitle("Technical Reference").setItems(arrayOf(
+            "Hz and cents", "dBFS", "Temperament and stretch", "Detection and sensitivity")) { _, i ->
+            val details = arrayOf("Hz measures cycles per second. A cent is 1/100 of an equal-tempered semitone. A4 is the reference pitch.",
+                "dBFS measures digital amplitude relative to full scale (0 dBFS), not sound pressure level.",
+                "Equal temperament divides an octave into 12 equal ratios. Just and Pythagorean tuning depend on tonal center. Piano stretch is register-dependent; horn harmonic tuning depends on fundamental and partial.",
+                "Normal uses time-domain pitch estimation; Stage uses harmonic spectral analysis. Focus restricts the target. Sensitivity gates input; averaging controls display response.")
+            AlertDialog.Builder(this).setTitle("Technical Reference").setMessage(details[i]).setPositiveButton("Close", null).show()
+        }.show()
     }
 
     private fun chooseStage() {
@@ -225,24 +282,13 @@ class MainActivity : Activity() {
         instrument.onItemSelectedListener = listener
         temperament.onItemSelectedListener = listener
         updateProfile()
-        val tolerance = panel.field("In-tune tolerance (0.5–15 cents)", q.tolerance.toString())
-        val interval = panel.field("Display averaging and refresh (25–1000 ms)", q.interval.toString())
-        val stability = panel.field("Note stability (50–350 ms)", q.stability.toString())
-        val hold = panel.toggle("Hold last reading", q.hold)
-        val keep = panel.toggle("Keep screen awake", awake)
-        val rings = panel.toggle("Show strobe rings", strobe)
-        dialog("Tuner settings", panel) {
+        dialog("Instrument and temperament", panel) {
             config = q.copy(
-                profile = instrument.selectedItemPosition, tolerance = tolerance.number(.5, 15.0, q.tolerance),
-                interval = interval.text.toString().toIntOrNull()?.coerceIn(25, 1000) ?: q.interval,
-                stability = stability.text.toString().toIntOrNull()?.coerceIn(50, 350) ?: q.stability,
-                hold = hold.isChecked,
+                profile = instrument.selectedItemPosition,
                 tuning = Tuning(Temperament.values()[temperament.selectedItemPosition], tonic.selectedItemPosition,
                     offsets.mapIndexed { i, field -> field.number(-40.0, 40.0, q.tuning.custom[i]) },
                     fundamental.selectedItemPosition + 24, partial.selectedItemPosition + 1)
             )
-            awake = keep.isChecked
-            strobe = rings.isChecked
             save(config.copy(hold = q.hold) != q)
         }
     }

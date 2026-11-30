@@ -28,3 +28,6 @@ User requests standard keyboard/horn temperament and stretch options, instrument
 
 ## v0.4.0 handoff
 The authorized next development iteration is v0.4.0. See V0.4.0_DEVELOPMENT_PLAN.md and V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.
+
+## 0.4.2
+Interface refinements: compact record and hamburger, sensitivity on input fader, centered platter assembly, categorized menu, retained A4/mode quick access. SPL integration deferred. Build and physical validation pending. No formal release authorization.
