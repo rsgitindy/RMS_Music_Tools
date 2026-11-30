@@ -32,13 +32,14 @@ import kotlin.math.roundToInt
 
 internal class Turntable(
     context: Context, settings: () -> Unit, reference: () -> Unit,
-    mode: () -> Unit, sensitivity: () -> Unit
+    mode: () -> Unit, sensitivity: () -> Unit, record: () -> Unit
 ) : ViewGroup(context) {
     private val surface = DeckSurface(context)
     private val gear = button("⚙", "Settings and help", settings)
     private val a4 = button("", "A4 reference", reference)
     private val detection = button("", "Detection mode", mode)
     private val gate = button("", "Sensitivity", sensitivity)
+    private val recordButton = button("", "Record eight seconds of audio", record)
     private val buttons = listOf(gear, a4, detection, gate)
     private var landscape = false
     private var scale = 1f
@@ -55,6 +56,16 @@ internal class Turntable(
         setBackgroundColor(Color.BLACK)
         addView(surface)
         buttons.forEach { addView(it) }
+        addView(recordButton)
+        recordingState("Record", true)
+    }
+
+    fun recordingState(label: String, enabled: Boolean) {
+        recordButton.text = SpannableString("● $label").apply {
+            setSpan(ForegroundColorSpan(0xffff4949.toInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        recordButton.contentDescription = if (enabled) "Record eight seconds of audio" else label
+        recordButton.isEnabled = enabled
     }
 
     private fun button(label: String, description: String, click: () -> Unit) = Button(context).apply {
@@ -170,6 +181,9 @@ internal class Turntable(
             button.measure(exact((rect.width() * scale).roundToInt().coerceAtLeast(minimumTouch)),
                 exact((rect.height() * scale).roundToInt().coerceAtLeast(minimumTouch)))
         }
+        recordButton.setTextSize(TypedValue.COMPLEX_UNIT_PX, (19 * scale).coerceAtLeast(1f))
+        recordButton.measure(exact((140 * scale).roundToInt().coerceAtLeast(minimumTouch)),
+            exact((43 * scale).roundToInt().coerceAtLeast(minimumTouch)))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -184,6 +198,14 @@ internal class Turntable(
             button.layout(left, top, left + button.measuredWidth, top + button.measuredHeight)
             nextTop = top + button.measuredHeight
         }
+        val recordX = if (landscape) 711f else 109f
+        val recordY = if (landscape) 384f else 176f
+        val recordLeft = (xOrigin + recordX * scale - recordButton.measuredWidth / 2f).roundToInt()
+            .coerceIn(0, (width - recordButton.measuredWidth).coerceAtLeast(0))
+        val recordTop = (yOrigin + recordY * scale - recordButton.measuredHeight / 2f).roundToInt()
+            .coerceIn(0, (height - recordButton.measuredHeight).coerceAtLeast(0))
+        recordButton.layout(recordLeft, recordTop, recordLeft + recordButton.measuredWidth,
+            recordTop + recordButton.measuredHeight)
     }
 
     private fun exact(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)

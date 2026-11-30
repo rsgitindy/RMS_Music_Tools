@@ -93,7 +93,7 @@ def main():
         raise AssertionError("About / Help menu item missing")
     help_text = [item.attrib.get("text", "") for item in hierarchy().iter("node")]
     assert "About / Help" in help_text and any(
-        item.startswith("RMS Tuner 0.4.0 development preview.") for item in help_text
+        item.startswith("RMS Tuner 0.4.1 development preview.") for item in help_text
     ), help_text
     adb("shell", "input", "keyevent", "4")
 

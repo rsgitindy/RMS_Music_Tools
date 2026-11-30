@@ -74,16 +74,17 @@ class Response {
 }
 
 class NoiseGate {
- private var floor=-75.0
- private var active=false
- fun reset(){floor=-75.0;active=false}
- fun update(db:Double,pitched:Boolean,automatic:Boolean,manual:Double):Double {
-  if(automatic&&!pitched){
-   if(db<floor)floor+=(db-floor)*.12
-   else if(db<floor+12)floor+=(db-floor)*.002
-   floor=floor.coerceIn(-90.0,-60.0)
+ private var floor = -46.0
+ private var active = false
+ fun reset() { floor = -46.0; active = false }
+ fun update(db: Double, pitched: Boolean, automatic: Boolean, manual: Double): Double {
+  if (!automatic) return manual
+  if (!pitched) {
+   val background = db.coerceIn(-46.0, -26.0)
+   val weight = if (background > floor) .02 else .005
+   floor += (background - floor) * weight
   }
-  return if(automatic)(floor+10).coerceIn(-75.0,-50.0) else manual
+  return floor + 6.0
  }
  fun accept(db:Double,gate:Double):Boolean {active=db>=gate-(if(active)3.0 else 0.0);return active}
 }

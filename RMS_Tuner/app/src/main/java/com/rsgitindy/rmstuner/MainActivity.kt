@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -25,7 +26,10 @@ import java.util.Locale
 import kotlin.math.max
 
 class MainActivity : Activity() {
-    private companion object { const val SAMPLE_RATE = 48000 }
+    private companion object {
+        const val SAMPLE_RATE = 48000
+        const val SAVE_RECORDING = 42
+    }
     private lateinit var deck: Turntable
     private var worker: Thread? = null
     private var resumed = false
@@ -34,6 +38,9 @@ class MainActivity : Activity() {
     @Volatile private var learning = LearningRequest()
     @Volatile private var noiseReset = 0
     @Volatile private var config = Config()
+    @Volatile private var captureRequest: FieldRecording? = null
+    private var pendingRecording: FieldRecording? = null
+    private var recordingNote = ""
     private val detector = PitchDetector(SAMPLE_RATE)
     private var handledLearning = 0
     private var awake = true
@@ -68,7 +75,7 @@ class MainActivity : Activity() {
         )
         awake = prefs.getBoolean("awake", true)
         strobe = prefs.getBoolean("strobe", true)
-        deck = Turntable(this, ::gear, ::reference, ::chooseStage, ::sensitivity)
+        deck = Turntable(this, ::gear, ::reference, ::chooseStage, ::sensitivity, ::record)
         setContentView(deck)
         updateControls()
         if (!hasMic()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -300,6 +307,80 @@ class MainActivity : Activity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
+    private fun record() {
+        if (!running || recorder == null) {
+            toast("Microphone unavailable")
+            return
+        }
+        if (captureRequest != null || pendingRecording != null) return
+        recordingNote = ""
+        captureRequest = FieldRecording(SAMPLE_RATE)
+        deck.recordingState("Recording…", false)
+    }
+
+    private fun askRecordingNote() {
+        val note = EditText(this).apply {
+            hint = "Venue, instrument, or background noise"
+            setText(recordingNote)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(180))
+        }
+        AlertDialog.Builder(this).setTitle("Note for this 8-second recording")
+            .setView(note).setCancelable(false)
+            .setNegativeButton("Discard") { _, _ -> clearRecording() }
+            .setPositiveButton("Choose where to save") { _, _ ->
+                recordingNote = note.text.toString().trim()
+                val label = recordingNote.replace(Regex("[^\\p{L}\\p{N} _-]"), " ").trim().take(54)
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(java.util.Date())
+                val name = if (label.isBlank()) "RMS-$stamp.wav" else "RMS-$stamp-$label.wav"
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "audio/wav"
+                    putExtra(Intent.EXTRA_TITLE, name)
+                }
+                try {
+                    startActivityForResult(intent, SAVE_RECORDING)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    toast("No file picker available")
+                    askRecordingNote()
+                }
+            }.show()
+    }
+
+    private fun clearRecording() {
+        pendingRecording = null
+        recordingNote = ""
+        deck.recordingState("Record", true)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SAVE_RECORDING) return
+        val recording = pendingRecording ?: return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            askRecordingNote()
+            return
+        }
+        val note = recordingNote
+        deck.recordingState("Saving…", false)
+        Thread({
+            val saved = runCatching {
+                requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { recording.write(it, note) }
+            }.isSuccess
+            runOnUiThread {
+                if (!isDestroyed) {
+                    if (saved) {
+                        clearRecording()
+                        toast("WAV recording saved")
+                    } else {
+                        toast("Could not save. Choose a location to retry.")
+                        askRecordingNote()
+                    }
+                }
+            }
+        }, "RMS Tuner WAV save").start()
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -309,6 +390,10 @@ class MainActivity : Activity() {
     override fun onPause() {
         resumed = false
         running = false
+        if (captureRequest != null) {
+            captureRequest = null
+            clearRecording()
+        }
         try { recorder?.stop() } catch (_: IllegalStateException) {}
         deck.signal(false, 0.0, config.hold, "Listening…")
         super.onPause()
@@ -346,6 +431,10 @@ class MainActivity : Activity() {
                     worker = null
                     if (failed) {
                         running = false
+                        if (captureRequest != null) {
+                            captureRequest = null
+                            clearRecording()
+                        }
                         deck.signal(false, 0.0, config.hold, "Microphone unavailable")
                     } else if (window.decorView.isAttachedToWindow && resumed) {
                         start()
@@ -364,9 +453,22 @@ class MainActivity : Activity() {
         var current = config
         var reset = noiseReset
         var filled = 0
+        var completed: FieldRecording? = null
         while (running) {
             val count = audio.read(pcm, 0, pcm.size)
             if (count <= 0) break
+            val requestRecording = captureRequest
+            if (requestRecording != null && requestRecording !== completed && requestRecording.append(pcm, count)) {
+                completed = requestRecording
+                runOnUiThread {
+                    if (captureRequest === requestRecording) {
+                        captureRequest = null
+                        pendingRecording = requestRecording
+                        deck.recordingState("Recorded", false)
+                        askRecordingNote()
+                    }
+                }
+            }
             System.arraycopy(frame, count, frame, 0, frame.size - count)
             for (i in 0 until count) frame[frame.size - count + i] = pcm[i] / 32768f
             filled = (filled + count).coerceAtMost(frame.size)

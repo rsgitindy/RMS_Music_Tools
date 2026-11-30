@@ -1,5 +1,8 @@
 # Status — 2026-11-29
 
+## 0.4.1 field test
+The first v0.4.0 phone test reported jumping readings with background noise alone. Automatic sensitivity now starts at −40 dBFS, adapts upward on unpitched background, and can be reset through Sensitivity. Manual sensitivity is unchanged. An explicit eight-second recording provides WAV samples for later analysis. Verify quiet instruments still clear the new gate and test recording and saving at the venue.
+
 ## 0.4.0 development preview
 The approved layout references and provisional asset archive are committed. The preview implements independent tuning targets, continuous tracking and the reference-based portrait and landscape deck. The regression suite covers synthetic pitch steps, sweeps, vibrato, gate recovery, Stage competition, corrected targets and strobe motion. Physical device checks remain open for readability, clipping, touch targets, rotation, audio latency, Stage rejection, performance and battery. Formal release and merge await user approval after physical testing.
 

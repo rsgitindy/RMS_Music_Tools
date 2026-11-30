@@ -1,2 +1,2 @@
 # Privacy
-Microphone audio is processed in memory only while the tuner is active. No audio files, network permission, analytics, accounts or ads. Preferences are stored locally. Android microphone permission is required.
+Microphone audio is processed in memory while the tuner is active. Tapping Record buffers eight seconds in memory. The app writes a WAV and its note only after you choose a destination in Android’s file picker. Discarding the recording clears that buffer. There is no network permission, analytics, account, or ad support. Preferences are stored locally. Android microphone permission is required.
