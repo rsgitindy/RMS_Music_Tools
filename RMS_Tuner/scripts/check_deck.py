@@ -63,6 +63,7 @@ def main():
     pid = adb("shell", "pidof", PACKAGE)
     width, height = screen(False, "portrait")
     controls = check_controls(width, height, minimum)
+    screen(False, "portrait")
     tap(controls["Settings and help"])
     for elem in hierarchy().iter("node"):
         if elem.attrib.get("text") == "About / Help":
@@ -71,13 +72,16 @@ def main():
             break
     else:
         raise AssertionError("About / Help menu item missing")
-    assert any("digital RMS level in dBFS" in item.attrib.get("text", "") or
-               item.attrib.get("text") == "About / Help" for item in hierarchy().iter("node"))
+    help_text = [item.attrib.get("text", "") for item in hierarchy().iter("node")]
+    assert "About / Help" in help_text and any(
+        item.startswith("RMS Tuner 0.4.0 development preview.") for item in help_text
+    ), help_text
     adb("shell", "input", "keyevent", "4")
 
     adb("shell", "settings", "put", "system", "user_rotation", "1")
     width, height = screen(True, "landscape")
     check_controls(width, height, minimum)
+    screen(True, "landscape")
     assert adb("shell", "pidof", PACKAGE) == pid
     print("Portrait and landscape controls are visible, ordered, and at least 48 dp. About / Help opens.")
 
