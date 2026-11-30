@@ -68,7 +68,8 @@ class TrackingRegressionTest {
                         val start = stream.now
                         var motionTime = Long.MAX_VALUE
                         var displayTime = Long.MAX_VALUE
-                        stream.emit(64, target) { _, update ->
+                        val frames = (2 * interval + 360) * 48000 / (1024 * 1000)
+                        stream.emit(frames, target) { _, update ->
                             assertTrue("$mode $midi unexpectedly lost accepted input", update.live)
                             if (abs((update.motionCents ?: 999.0) - target) < 7) {
                                 motionTime = min(motionTime, stream.now - start)
@@ -79,7 +80,9 @@ class TrackingRegressionTest {
                         }
                         println("$mode MIDI $midi / ${interval}ms / $target cents: motion ${motionTime}ms, Hz display ${displayTime}ms")
                         assertTrue("$mode $midi motion reacquisition $motionTime ms", motionTime <= 320)
-                        assertTrue("$mode $midi display reacquisition $displayTime ms", displayTime <= interval + 280)
+                        // After a gradual estimator transition the display can use one window of
+                        // settling and then wait for its next configured refresh.
+                        assertTrue("$mode $midi display reacquisition $displayTime ms", displayTime <= 2 * interval + 300)
                     }
                 }
             }

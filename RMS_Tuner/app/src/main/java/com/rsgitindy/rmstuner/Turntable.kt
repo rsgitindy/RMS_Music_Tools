@@ -16,7 +16,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -77,7 +80,10 @@ internal class Turntable(
                   automatic: Boolean, threshold: Double, rings: Boolean) {
         a4.text = format("A4 = %.1f Hz", reference)
         a4.contentDescription = "A4 reference, " + format("%.1f hertz", reference)
-        detection.text = if (target != null) "● Focus · " + Pitch.name(target) + " ▾" else "● " + mode + " Mode ▾"
+        val modeLabel = if (target != null) "● Focus · " + Pitch.name(target) + " ▾" else "● " + mode + " Mode ▾"
+        detection.text = SpannableString(modeLabel).apply {
+            setSpan(ForegroundColorSpan(0xff72f33d.toInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         detection.contentDescription = if (target != null) "Detection mode, Focus, " + Pitch.name(target)
             else "Detection mode, " + mode
         gate.text = if (automatic) "Sensitivity\nAutomatic ▾" else "Sensitivity\n" + format("%.0f dBFS ▾", threshold)
@@ -194,6 +200,8 @@ private class DeckSurface(context: Context) : View(context) {
     private val ringPaths = Array(3) { Path() }
     private val groovePath = Path()
     private val panel = RectF()
+    private val panelClip = Path()
+    private val art = RectF()
     private val platterClip = Path()
     private val grooveClip = Path()
     private val discShader = RadialGradient(0f, 0f, 1f,
@@ -202,6 +210,12 @@ private class DeckSurface(context: Context) : View(context) {
     private val reflectionShader = SweepGradient(0f, 0f,
         intArrayOf(0x00ffffff, 0x30c6d2dd, 0x00ffffff, 0x00ffffff, 0x22c6d2dd, 0x00ffffff, 0x00ffffff),
         floatArrayOf(0f, .045f, .12f, .46f, .54f, .62f, 1f))
+    private val trackShader = LinearGradient(0f, -10f, 0f, 10f,
+        0xff777573.toInt(), 0xff22201d.toInt(), Shader.TileMode.CLAMP)
+    private val capShader = LinearGradient(-16f, -14f, 16f, 15f,
+        intArrayOf(0xff94704c.toInt(), 0xfff6eee6.toInt(), 0xff81746b.toInt(), 0xffdedad1.toInt(), 0xff96643a.toInt()),
+        floatArrayOf(0f, .24f, .49f, .73f, 1f), Shader.TileMode.CLAMP)
+    private val ringColors = intArrayOf(0xffcdfac0.toInt(), 0xffe9ee42.toInt(), 0xffefefed.toInt())
     private var lastDraw = 0L
     private var landscape = false
     private var scale = 1f
@@ -245,6 +259,9 @@ private class DeckSurface(context: Context) : View(context) {
         scale = factor
         xOrigin = left
         yOrigin = top
+        panel.set(0f, 0f, if (wide) 860f else 400f, if (wide) 420f else 880f)
+        panelClip.reset()
+        panelClip.addRoundRect(panel, 31f, 31f, Path.Direction.CW)
     }
 
     override fun onDraw(c: Canvas) {
@@ -255,21 +272,18 @@ private class DeckSurface(context: Context) : View(context) {
         motion.advance(elapsed, motionCents, tolerance, live, rings)
         val r = reading
         val tint = r?.let { intonationColor(if (live) motionCents else it.cents, tolerance) } ?: idle
-        val width = if (landscape) 860f else 400f
-        val height = if (landscape) 420f else 880f
         c.save()
         c.translate(xOrigin, yOrigin)
         c.scale(scale, scale)
-        panel.set(0f, 0f, width, height)
-        val clipping = Path().apply { addRoundRect(panel, 31f, 31f, Path.Direction.CW) }
-        c.clipPath(clipping)
+        c.clipPath(panelClip)
         p.color = Color.WHITE
         c.drawBitmap(if (landscape) panelLandscape else panelPortrait, null, panel, p)
         c.save()
         val bx = if (landscape) 718f else 134f
         val by = if (landscape) 82f else 77f
         c.rotate(-10f, bx, by)
-        c.drawBitmap(brand, null, RectF(bx - 109f, by - 31f, bx + 109f, by + 31f), p)
+        art.set(bx - 109f, by - 31f, bx + 109f, by + 31f)
+        c.drawBitmap(brand, null, art, p)
         c.restore()
         if (landscape) {
             fader(c, 99f, 354f, 96f, true, true, tint)
@@ -293,6 +307,7 @@ private class DeckSurface(context: Context) : View(context) {
         p.color = 0xaa000000.toInt()
         c.drawCircle(.012f, .016f, 1.01f, p)
         c.clipPath(platterClip)
+        p.color = Color.WHITE
         p.shader = discShader
         c.drawCircle(0f, 0f, 1f, p)
         p.shader = null
@@ -312,11 +327,10 @@ private class DeckSurface(context: Context) : View(context) {
         c.restore()
 
         if (rings) {
-            val colors = intArrayOf(0xffcdfac0.toInt(), 0xffe9ee42.toInt(), 0xffefefed.toInt())
             for (i in ringPaths.indices) {
                 c.save()
                 c.rotate(motion.phases[i])
-                p.color = if (reading != null) colors[i] else 0xff555550.toInt()
+                p.color = if (reading != null) ringColors[i] else 0xff555550.toInt()
                 c.drawPath(ringPaths[i], p)
                 c.restore()
             }
@@ -343,7 +357,8 @@ private class DeckSurface(context: Context) : View(context) {
 
     private fun tonearm(c: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
         p.color = Color.WHITE
-        c.drawBitmap(arm, null, RectF(left, top, right, bottom), p)
+        art.set(left, top, right, bottom)
+        c.drawBitmap(arm, null, art, p)
     }
 
     private fun fader(c: Canvas, position: Float, start: Float, end: Float, vertical: Boolean, input: Boolean, tint: Int) {
@@ -362,7 +377,7 @@ private class DeckSurface(context: Context) : View(context) {
         }
         p.color = 0xff070707.toInt()
         c.drawRoundRect(-11f, -12f, length + 11f, 12f, 10f, 10f, p)
-        p.shader = LinearGradient(0f, -10f, 0f, 10f, 0xff777573.toInt(), 0xff22201d.toInt(), Shader.TileMode.CLAMP)
+        p.shader = trackShader
         c.drawRoundRect(-8f, -9f, length + 8f, 9f, 8f, 8f, p)
         p.shader = null
         p.color = 0xff050505.toInt()
@@ -421,23 +436,24 @@ private class DeckSurface(context: Context) : View(context) {
     }
 
     private fun cap(c: Canvas, x: Float, dot: Int?) {
+        c.save()
+        c.translate(x, 0f)
         p.color = 0xb8000000.toInt()
-        c.drawRoundRect(x - 17f, -11f, x + 18f, 17f, 5f, 5f, p)
-        p.shader = LinearGradient(x - 16f, -14f, x + 16f, 15f,
-            intArrayOf(0xff94704c.toInt(), 0xfff6eee6.toInt(), 0xff81746b.toInt(), 0xffdedad1.toInt(), 0xff96643a.toInt()),
-            floatArrayOf(0f, .24f, .49f, .73f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(-17f, -11f, 18f, 17f, 5f, 5f, p)
+        p.shader = capShader
         p.color = Color.WHITE
-        c.drawRoundRect(x - 16f, -14f, x + 16f, 14f, 5f, 5f, p)
+        c.drawRoundRect(-16f, -14f, 16f, 14f, 5f, 5f, p)
         p.shader = null
         p.color = 0xafffffff.toInt()
         p.strokeWidth = 1f
-        c.drawLine(x, -11f, x, 11f, p)
+        c.drawLine(0f, -11f, 0f, 11f, p)
         if (dot != null) {
             p.color = 0xff302b22.toInt()
-            c.drawCircle(x, 0f, 7f, p)
+            c.drawCircle(0f, 0f, 7f, p)
             p.color = dot
-            c.drawCircle(x, 0f, 5.5f, p)
+            c.drawCircle(0f, 0f, 5.5f, p)
         }
+        c.restore()
     }
 
     private fun label(c: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
