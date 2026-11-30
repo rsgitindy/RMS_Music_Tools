@@ -3,5 +3,8 @@ Read README, docs/DESIGN_SPEC.md, docs/ARCHITECTURE.md and docs/DEVELOPMENT_STAT
 
 Keep ROADMAP.md for planned work, docs/DEVELOPMENT_STATUS.md for field reports and defects, docs/DESIGN_SPEC.md for behavioral requirements, and docs/ARCHITECTURE.md for technical design. Mark proposals as pending; record completed changes in CHANGELOG.md only after implementation. Read ROADMAP.md before planning incremental releases. Android only until explicitly authorized otherwise.
 
-## v0.4.0 handoff
-The authorized next development iteration is v0.4.0. See docs/V0.4.0_DEVELOPMENT_PLAN.md and docs/V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.
+## Historical v0.4.0 handoff
+The authorized development iteration at that time was v0.4.0. See docs/V0.4.0_DEVELOPMENT_PLAN.md and docs/V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. This records the original planning decision.
+
+## Current version policy
+Use sequential numeric versions without dev/beta suffixes. Current 0.4.2; next approved plan 0.4.3 in docs/V0.4.3_FADER_DAMPING.md. Track validation status separately. Explicit user-initiated WAV saving is permitted; no automatic recording storage.

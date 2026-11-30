@@ -1,4 +1,7 @@
-# Status — 2026-11-29
+# Status — 2026-11-30
+
+## Current version — 0.4.2
+Verified [CI build](https://github.com/rsgitindy/RMS_Music_Tools/actions/runs/46450096089): compilation, unit tests and portrait/landscape smoke tests passed. User reports working well on phone; slider jerkiness is the next refinement. APK is a feature-branch test build, not a new public GitHub Release. Next planned version is 0.4.3; see [fader damping plan](V0.4.3_FADER_DAMPING.md).
 
 ## 0.4.1 field test
 The first v0.4.0 phone test reported jumping readings with background noise alone. Automatic sensitivity now starts at −40 dBFS, adapts upward on unpitched background, and can be reset through Sensitivity. Manual sensitivity is unchanged. An explicit eight-second recording provides WAV samples for later analysis. Verify quiet instruments still clear the new gate and test recording and saving at the venue.
@@ -30,4 +33,4 @@ User requests standard keyboard/horn temperament and stretch options, instrument
 The authorized next development iteration is v0.4.0. See V0.4.0_DEVELOPMENT_PLAN.md and V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.
 
 ## 0.4.2
-Interface refinements: compact record and hamburger, sensitivity on input fader, centered platter assembly, categorized menu, retained A4/mode quick access. SPL integration deferred. Build and physical validation pending. No formal release authorization.
+Interface refinements: compact record and hamburger, sensitivity on input fader, centered platter assembly, categorized menu, retained A4/mode quick access. SPL integration deferred. CI passed and user reports working well. Fader damping is planned for 0.4.3; no formal public release authorization.

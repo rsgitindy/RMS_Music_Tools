@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2 — 2026-11-30
+Compact red recording control, standalone hamburger, input-fader sensitivity access, adjusted platter/tonearm alignment, categorized settings and separate User Guide/Technical Reference/About. A4 and detection mode remain on deck. Corrected APK naming and smoke tests. CI passed; user reports working well.
+
 ## 0.4.1 development preview
 Automatic sensitivity starts at −40 dBFS and adapts upward to sustained, louder background. A red Record button captures eight seconds of audio while tuning continues and asks for an optional note before saving a WAV. The newly rendered tonearm includes the entire assembly and keeps its natural proportions in both layouts.
 
