@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="tuner_help">
+        <item>RMS Tuner 0.4.0 development preview. This offline Android tuner processes microphone audio in memory and stores settings on the device.</item>
+        <item>The note and octave show the confirmed sounding pitch. Hz measures cycles per second. Cents measure how far the pitch is from its corrected target. There are 100 cents in a semitone. Negative is flat and positive is sharp. The intonation cap spans ±20 cents and the readout shows the full error.</item>
+        <item>A4 sets the frequency of the A above middle C from 400 to 480 Hz. The tolerance defines the green in-tune range. The note, cents, intonation cap and input track change from green through yellow to red as the error grows.</item>
+        <item>The strobe turns clockwise for sharp and counterclockwise for flat. From outside to inside, the rings turn at 1×, 2× and 4× speed. More error outside the tolerance makes them move faster. They settle in tune and freeze on detection loss. The vinyl reflection moves gently while tracking pitch.</item>
+        <item>The input cap and segmented strength meter show digital RMS level in dBFS, relative to digital full scale. Both span −60 to 0 dBFS. The segment colors show signal strength. dBFS does not measure sound pressure, voltage or microphone gain. The small marker shows the sensitivity threshold at the nearest visible point.</item>
+        <item>Sensitivity determines which digital levels qualify for pitch tracking. Automatic follows the quiet background within bounds. Manual uses your threshold. Reset automatic sensitivity clears the estimated floor.</item>
+        <item>Normal uses time-domain monophonic detection. Stage adds spectral and harmonic checks to reject noise and competing notes. Focus searches within ±75 cents of a corrected target. Use Concert pitch target to unlock, select a sounding note or lock the current note.</item>
+        <item>Instrument chooses the detection range. Temperament / stretch independently sets the note targets. Automatic maps acoustic piano types to their approximate stretch presets and uses equal temperament for other instruments. None always uses equal temperament. Just and Pythagorean require a tonal center. Custom uses pitch-class offsets. Horn harmonic partial uses one sounding fundamental and partial. A4 stays anchored.</item>
+        <item>Learn background listens for two seconds and subtracts persistent spectral energy in Stage and Focus. Stay quiet while it learns. Clear learned background removes the session estimate.</item>
+        <item>Display averaging and refresh share the measured Hz interval. The cents indicator and strobe respond independently. Note stability sets how long a new note name must persist.</item>
+        <item>Hold last reading keeps the last result on loss. Keep screen awake prevents the display timing out while the tuner is open. Show strobe rings toggles the rings.</item>
+    </string-array>
+</resources>

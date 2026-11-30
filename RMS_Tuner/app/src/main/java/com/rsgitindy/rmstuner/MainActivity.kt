@@ -1,136 +1,485 @@
 package com.rsgitindy.rmstuner
+
 import android.Manifest
-import android.app.*
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.SystemClock
-import android.content.pm.PackageManager
-import android.graphics.*
-import android.media.*
-import android.view.*
-import android.widget.*
-import kotlin.math.*
+import android.view.View
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.pow
 
-class MainActivity:Activity(){
- private lateinit var display:TunerView
- private lateinit var modeButton:Button
- private lateinit var stageButton:Button
- @Volatile private var learnRequest=0
- private var worker:Thread?=null
- @Volatile private var running=false
- @Volatile private var noiseReset=0
- @Volatile private var recorder:AudioRecord?=null
- @Volatile private var config=Config()
- private var awake=true
- private var strobe=true
- private val prefs by lazy {getSharedPreferences("tuner",MODE_PRIVATE)}
- data class Config(val a4:Double=440.0,val tolerance:Double=3.0,val interval:Int=250,val automatic:Boolean=true,val threshold:Double=-45.0,val hold:Boolean=true,val target:Int?=null,val stability:Int=100,val mode:String="Stage",val profile:Int=0)
- override fun onCreate(b:Bundle?){
- super.onCreate(b)
- config=Config(prefs.getFloat("a4",440f).toDouble(),prefs.getFloat("tol",3f).toDouble(),prefs.getInt("interval",250),prefs.getBoolean("auto",true),prefs.getFloat("threshold",-45f).toDouble(),prefs.getBoolean("hold",true),prefs.getInt("target",-1).takeIf{it>=0},prefs.getInt("stability",100),prefs.getString("mode","Stage")?:"Stage",prefs.getInt("profile",0).coerceIn(0,9))
- awake=prefs.getBoolean("awake",true);strobe=prefs.getBoolean("strobe",true);applyAwake()
- val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.BLACK)}
- val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
- modeButton=Button(this).apply{setOnClickListener{chooseTarget()}}
- bar.addView(modeButton,LinearLayout.LayoutParams(0,-2,1f))
- stageButton=Button(this).apply{setOnClickListener{chooseStage()}};bar.addView(stageButton,LinearLayout.LayoutParams(0,-2,1f))
- bar.addView(Button(this).apply{text="Settings";setOnClickListener{settings()}},LinearLayout.LayoutParams(0,-2,1f))
- display=TunerView();root.addView(bar);root.addView(display,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);updateMode()
- if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),1)
- }
- private fun applyAwake(){if(awake)window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
- private fun updateMode(){modeButton.text=config.target?.let{"Locked: "+Pitch.name(it)}?:"Auto • Target";stageButton.text=if(config.target!=null)"Focus" else config.mode}
- private fun chooseStage(){AlertDialog.Builder(this).setTitle("Detection mode").setItems(arrayOf("Normal","Stage","Focus (select note)","Learn background (2 seconds)","Clear learned background")){_,i->when(i){0,1->{config=config.copy(mode=if(i==0)"Normal" else "Stage",target=null);display.reading=null;display.live=false;save()};2->manualTarget();3->{learnRequest++;display.live=false;display.message="Learning background…";display.invalidate()};4->{learnRequest--;display.invalidate()}}}.show()}
- private fun save(){val q=config;prefs.edit().putFloat("a4",q.a4.toFloat()).putFloat("tol",q.tolerance.toFloat()).putInt("interval",q.interval).putBoolean("auto",q.automatic).putFloat("threshold",q.threshold.toFloat()).putBoolean("hold",q.hold).putInt("target",q.target?:-1).putString("mode",q.mode).putInt("profile",q.profile).putInt("stability",q.stability).putBoolean("awake",awake).putBoolean("strobe",strobe).apply();applyAwake();updateMode();display.invalidate()}
- private fun setTarget(n:Int?){config=config.copy(target=n);display.reading=null;display.live=false;save()}
- private fun chooseTarget(){val r=display.reading
- AlertDialog.Builder(this).setTitle("Concert pitch mode").setItems(arrayOf("Automatic chromatic","Lock current note","Select concert note")){_,i->when(i){0->setTarget(null);1->if(r!=null)setTarget(Pitch.midi(r.hz,config.a4)) else Toast.makeText(this,"Play a note first",Toast.LENGTH_SHORT).show();2->manualTarget()}}.show()}
- private fun manualTarget(){val notes=(24..107).toList();val labels=notes.map{Pitch.name(it)}.toTypedArray();AlertDialog.Builder(this).setTitle("Concert note (sounding pitch)").setSingleChoiceItems(labels,notes.indexOf(config.target?:69)){d,i->setTarget(notes[i]);d.dismiss()}.setNegativeButton("Cancel",null).show()}
- override fun onResume(){super.onResume();applyAwake();start()}
- override fun onPause(){stop();super.onPause()}
- override fun onRequestPermissionsResult(r:Int,p:Array<String>,g:IntArray){super.onRequestPermissionsResult(r,p,g);if(r==1 && g.firstOrNull()==PackageManager.PERMISSION_GRANTED)start() else {display.message="Microphone permission required";display.invalidate()}}
- private fun settings(){
- val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(24,12,24,12)}
- fun field(label:String,value:String,signed:Boolean=false):EditText{panel.addView(TextView(this).apply{text=label});return EditText(this).apply{inputType=if(signed)12290 else 8194;setText(value);panel.addView(this)}}
- fun toggle(label:String,value:Boolean)=CheckBox(this).apply{text=label;isChecked=value;panel.addView(this)}
- val q=config;val ref=field("A4 reference (Hz)",q.a4.toString());val tol=field("In-tune tolerance (cents)",q.tolerance.toString())
- val interval=field("Display response (25–1000 ms; default 250)",q.interval.toString())
- val stability=field("Note stability (50–350 ms)",q.stability.toString());val auto=toggle("Automatic sensitivity",q.automatic);val threshold=field("Manual threshold (dBFS)",q.threshold.toString(),true)
- threshold.isEnabled=!auto.isChecked;auto.setOnCheckedChangeListener{_,v->threshold.isEnabled=!v}
- panel.addView(Button(this).apply{text="Reset automatic sensitivity";setOnClickListener{noiseReset++;Toast.makeText(this@MainActivity,"Sensitivity reset",Toast.LENGTH_SHORT).show()}});val hold=toggle("Hold last reading",q.hold);val keep=toggle("Keep screen awake",awake);val stro=toggle("Show strobe-style indicator",strobe)
- panel.addView(TextView(this).apply{text="Instrument frequency profile"});val profile=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,InstrumentProfiles.names);setSelection(q.profile);panel.addView(this)}
- val scroll=ScrollView(this).apply{addView(panel)}
- AlertDialog.Builder(this).setTitle("Tuner settings").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
- config=config.copy(a4=ref.text.toString().toDoubleOrNull()?.takeIf{it.isFinite()}?.coerceIn(400.0,480.0)?:q.a4,tolerance=tol.text.toString().toDoubleOrNull()?.takeIf{it.isFinite()}?.coerceIn(.5,15.0)?:q.tolerance,interval=interval.text.toString().toIntOrNull()?.coerceIn(25,1000)?:q.interval,automatic=auto.isChecked,threshold=threshold.text.toString().toDoubleOrNull()?.takeIf{it.isFinite()}?.coerceIn(-85.0,-5.0)?:q.threshold,hold=hold.isChecked,stability=stability.text.toString().toIntOrNull()?.coerceIn(50,350)?:q.stability,profile=profile.selectedItemPosition.coerceIn(0,9))
- awake=keep.isChecked;strobe=stro.isChecked;display.reading=null;display.live=false;save()
- }.show()
- }
- private fun start(){
- if(running||worker?.isAlive==true||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return
- running=true;worker=Thread{
- var rec:AudioRecord?=null
- try{
- val rate=48000;val min=AudioRecord.getMinBufferSize(rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);require(min>0)
- val audio=openRecorder(rate,max(min,32768));rec=audio;recorder=audio
- val frame=FloatArray(8192);val engine=StageEngine(rate);var seenLearn=learnRequest;val chunk=ShortArray(1024);var filled=0;val gateControl=NoiseGate();var resetSeen=noiseReset;val tracker=NoteTracker();var lastValid=0L;var lastUpdate=0L;var lastMeter=0L;var lastConfig=config;val smoother=Response()
- while(running){
- val n=audio.read(chunk,0,chunk.size);if(n<=0)break
- System.arraycopy(frame,n,frame,0,frame.size-n);for(i in 0 until n)frame[frame.size-n+i]=chunk[i]/32768f;filled+=n;if(filled<frame.size)continue
- val now=SystemClock.elapsedRealtime();val q=config
- if(q!=lastConfig){smoother.reset();tracker.reset();engine.resetTracking();lastUpdate=0;lastValid=0;lastConfig=q}
- if(resetSeen!=noiseReset){gateControl.reset();resetSeen=noiseReset}
- if(seenLearn!=learnRequest){engine.learn(if(learnRequest>seenLearn)94 else 0);seenLearn=learnRequest;tracker.reset();smoother.reset()}
- val db=Pitch.level(frame);val range=InstrumentProfiles.ranges[q.profile];val target=q.target?.let{q.a4*2.0.pow((it-69)/12.0)};val low=if(target!=null)target*.95 else range.first;val high=if(target!=null)target*1.05 else range.second
- val spectral=if(q.mode=="Stage"||target!=null||engine.learning)engine.detect(frame,now,q.mode,low,high,target) else null
- val hz=if(engine.learning)null else if(q.mode=="Normal"&&target==null)Pitch.detect(frame.copyOfRange(frame.size-4096,frame.size),rate)?.takeIf{it in low..high} else spectral?.let{f->val y=Pitch.detect(frame.copyOfRange(frame.size-4096,frame.size),rate);if(y!=null&&abs(1200*ln(y/f)/ln(2.0))<20)(f+y)/2 else f}
- val gate=gateControl.update(db,hz!=null,q.automatic,q.threshold)
- val raw=if(gateControl.accept(db,gate))hz?.let{Pitch.targetReading(it,q.a4,q.target)} else null
- val reading=tracker.accept(raw,now,if(q.mode=="Stage"&&q.target==null)max(150,q.stability) else q.stability)
- if(reading!=null){
- if(lastValid==0L||now-lastValid>300)smoother.reset()
- lastValid=now
- val averaged=smoother.add(reading,now,q.interval,q.a4,q.target)
- if(lastUpdate==0L||now-lastUpdate>=q.interval){lastUpdate=now;runOnUiThread{if(running&&config==q){display.reading=averaged;display.live=true;display.message="Listening…";display.invalidate()}}}
- }else if(lastValid==0L||now-lastValid>300){
- runOnUiThread{if(running&&config==q){display.live=false;display.message=if(engine.learning)"Learning background…" else "Listening…";if(!q.hold)display.reading=null;display.invalidate()}}
- }
- if(now-lastMeter>=80){lastMeter=now;runOnUiThread{if(running){display.level=db;display.gate=gate;display.invalidate()}}}
- }
- }catch(e:Exception){runOnUiThread{display.message="Microphone unavailable";display.live=false;display.invalidate()}}finally{recorder=null;try{rec?.stop()}catch(_:Exception){};rec?.release();running=false}
- }.apply{start()}
- }
- private fun openRecorder(rate:Int,buffer:Int):AudioRecord{
- val manager=getSystemService(AUDIO_SERVICE) as AudioManager
- val sources=mutableListOf<Int>();if(manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)=="true")sources.add(MediaRecorder.AudioSource.UNPROCESSED);sources.add(MediaRecorder.AudioSource.VOICE_RECOGNITION);sources.add(MediaRecorder.AudioSource.MIC)
- for(source in sources){var a:AudioRecord?=null;try{a=AudioRecord(source,rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer);if(a.state==AudioRecord.STATE_INITIALIZED){a.startRecording();if(a.recordingState==AudioRecord.RECORDSTATE_RECORDING)return a}}catch(_:Exception){};a?.release()};error("No microphone source available")
- }
- private fun stop(){running=false;try{recorder?.stop()}catch(_:Exception){};worker?.join(500);display.live=false;display.invalidate()}
- inner class TunerView:View(this@MainActivity){
- var reading:Reading?=null;var live=false;var level=-90.0;var gate=-45.0;var message="Listening…";private val p=Paint(3);private var phase=0.0;private var last=0L
- override fun onDraw(c:Canvas){
- super.onDraw(c);val w=width.toFloat();val h=height.toFloat();if(w<1||h<1)return
- val q=config;val r=reading;val color=if(r==null)Color.GRAY else if(abs(r.cents)<=q.tolerance)0xff76ff32.toInt() else 0xffffb52e.toInt();val unit=min(w,h)
- fun text(s:String,x:Float,y:Float,size:Float,col:Int){p.color=col;p.textSize=size;p.textAlign=Paint.Align.CENTER;p.typeface=Typeface.DEFAULT_BOLD;c.drawText(s,x,y,p)}
- fun line(x1:Float,y1:Float,x2:Float,y2:Float,col:Int,width:Float){p.color=col;p.strokeWidth=width;c.drawLine(x1,y1,x2,y2,p)}
- val mx=w*.045f;val mt=h*.15f;val mb=h*.70f
- fun meter(db:Double)=mb-(mb-mt)*((db.coerceIn(-80.0,0.0)+80)/80).toFloat()
- p.color=0xff333333.toInt();c.drawRect(mx,mt,mx+w*.035f,mb,p);p.color=color;c.drawRect(mx,meter(level),mx+w*.035f,mb,p)
- text("dBFS",w*.075f,h*.10f,unit*.035f,Color.LTGRAY)
- for(db in listOf(0,-20,-40,-60,-80))text(db.toString(),w*.115f,meter(db.toDouble())+unit*.012f,unit*.032f,Color.GRAY)
- line(mx,meter(gate),w*.16f,meter(gate),0xffffff00.toInt(),unit*.006f)
- text("A4 "+q.a4.toInt()+" Hz",w*.56f,h*.07f,unit*.045f,Color.LTGRAY)
- p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=unit*.012f;c.drawRoundRect(w*.20f,h*.13f,w*.93f,h*.57f,unit*.02f,unit*.02f,p);p.style=Paint.Style.FILL
- val label=r?.let{it.note+it.octave}?:q.target?.let{Pitch.name(it)}?:"—"
- text(label,w*.565f,h*.42f,min(w*.25f,h*.29f),color)
- text(if(r==null)message else if(!live)"HOLD" else if(abs(r.cents)<=q.tolerance)"IN TUNE" else if(r.cents<0)"FLAT" else "SHARP",w*.565f,h*.52f,unit*.06f,color)
- if(strobe&&r!=null){val now=SystemClock.elapsedRealtime();val dt=if(last==0L)0.0 else ((now-last)/1000.0).coerceAtMost(.05);last=now;if(live)phase+=r.cents*dt*4
- val l=w*.22f;val rr=w*.91f;val step=(rr-l)/14;p.color=color;var x=l+((phase%step+step)%step).toFloat()-step
- c.save();c.clipRect(l,h*.59f,rr,h*.64f);while(x<rr){c.drawRect(x,h*.59f,x+step*.45f,h*.64f,p);x+=step};c.restore();if(live)postInvalidateOnAnimation()}
- text(r?.let{String.format(java.util.Locale.US,"%.2f Hz",it.hz)}?:"",w*.35f,h*.74f,unit*.065f,color)
- text(r?.let{String.format(java.util.Locale.US,"%+.1f ¢",it.cents)}?:"",w*.78f,h*.74f,unit*.065f,color)
- val left=w*.10f;val right=w*.90f;val y=h*.85f
- line(left,y,right,y,color,unit*.006f)
- for(i in listOf(-50,-20,0,20,50)){val x=left+(right-left)*(i+50)/100;line(x,y-h*.035f,x,y+h*.035f,color,unit*.005f);text(if(i>0)"+$i" else "$i",x,h*.96f,unit*.05f,color)}
- if(r!=null){val x=left+(right-left)*((r.cents.coerceIn(-50.0,50.0)+50)/100).toFloat();p.color=color;c.drawRoundRect(x-unit*.027f,y-h*.048f,x+unit*.027f,y+h*.048f,unit*.009f,unit*.009f,p)}
- }
- }
+class MainActivity : Activity() {
+    private lateinit var deck: Turntable
+    private var worker: Thread? = null
+    @Volatile private var running = false
+    @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var learning = LearningRequest()
+    @Volatile private var noiseReset = 0
+    @Volatile private var config = Config()
+    private var awake = true
+    private var strobe = true
+    private val prefs by lazy { getSharedPreferences("tuner", MODE_PRIVATE) }
+
+    private data class LearningRequest(val revision: Int = 0, val learn: Boolean = false)
+    private data class Config(
+        val a4: Double = 440.0, val tolerance: Double = 3.0, val interval: Int = 250,
+        val automatic: Boolean = true, val threshold: Double = -45.0, val hold: Boolean = true,
+        val target: Int? = null, val stability: Int = 100, val mode: String = "Stage",
+        val profile: Int = 0, val tuning: Tuning = Tuning()
+    ) {
+        fun targetHz(note: Int) = tuning.target(note, a4, profile)
+        fun reading(hz: Double, confirmed: Int? = null) = tuning.reading(hz, a4, profile, target, confirmed)
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val temperament = Temperament.values().firstOrNull { it.name == prefs.getString("temperament", "") }
+        config = Config(
+            prefs.getFloat("a4", 440f).toDouble(), prefs.getFloat("tol", 3f).toDouble(),
+            prefs.getInt("interval", 250), prefs.getBoolean("auto", true),
+            prefs.getFloat("threshold", -45f).toDouble(), prefs.getBoolean("hold", true),
+            prefs.getInt("target", -1).takeIf { it >= 0 }, prefs.getInt("stability", 100),
+            prefs.getString("mode", "Stage") ?: "Stage",
+            prefs.getInt("profile", 0).coerceIn(InstrumentProfiles.names.indices),
+            Tuning(temperament ?: Temperament.AUTOMATIC, prefs.getInt("tonic", 0).coerceIn(0, 11),
+                List(12) { prefs.getFloat("offset"+it, 0f).toDouble() },
+                prefs.getInt("hornFundamental", 29).coerceIn(24, 84),
+                prefs.getInt("hornPartial", 4).coerceIn(1, 16))
+        )
+        awake = prefs.getBoolean("awake", true)
+        strobe = prefs.getBoolean("strobe", true)
+        deck = Turntable(this, ::gear, ::reference, ::chooseStage, ::sensitivity)
+        setContentView(deck)
+        updateControls()
+        if (!hasMic()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+    }
+
+    private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun updateControls() {
+        if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val q = config
+        deck.configure(q.a4, q.tolerance, q.mode, q.target, q.automatic, q.threshold, strobe)
+    }
+
+    private fun save(reset: Boolean = true) {
+        val q = config
+        prefs.edit().putFloat("a4", q.a4.toFloat()).putFloat("tol", q.tolerance.toFloat())
+            .putInt("interval", q.interval).putBoolean("auto", q.automatic)
+            .putFloat("threshold", q.threshold.toFloat()).putBoolean("hold", q.hold)
+            .putInt("target", q.target ?: -1).putString("mode", q.mode).putInt("profile", q.profile)
+            .putInt("stability", q.stability).putBoolean("awake", awake).putBoolean("strobe", strobe)
+            .putString("temperament", q.tuning.profile.name).putInt("tonic", q.tuning.tonic)
+            .putInt("hornFundamental", q.tuning.fundamental).putInt("hornPartial", q.tuning.partial)
+            .apply { q.tuning.custom.forEachIndexed { i, cents -> putFloat("offset"+i, cents.toFloat()) } }.apply()
+        if (reset) deck.clear() else if (!q.hold) deck.discardHeld()
+        updateControls()
+    }
+
+    private fun gear() {
+        AlertDialog.Builder(this).setTitle("RMS Tuner")
+            .setItems(arrayOf("Settings", "Concert pitch target", "About / Help")) { _, index ->
+                when (index) {
+                    0 -> settings()
+                    1 -> chooseTarget()
+                    2 -> help()
+                }
+            }.show()
+    }
+
+    private fun chooseStage() {
+        AlertDialog.Builder(this).setTitle("Detection mode")
+            .setItems(arrayOf("Normal", "Stage", "Focus / target", "Learn background (2 seconds)",
+                "Clear learned background")) { _, index ->
+                when (index) {
+                    0, 1 -> {
+                        config = config.copy(mode = if (index == 0) "Normal" else "Stage", target = null)
+                        save()
+                    }
+                    2 -> chooseTarget()
+                    3, 4 -> {
+                        learning = LearningRequest(learning.revision + 1, index == 3)
+                        deck.signal(false, 0.0, config.hold,
+                            if (index == 3) "Learning background…" else "Listening…")
+                    }
+                }
+            }.show()
+    }
+
+    private fun setTarget(note: Int?) {
+        config = config.copy(target = note)
+        save()
+    }
+
+    private fun chooseTarget() {
+        val reading = deck.reading
+        AlertDialog.Builder(this).setTitle("Concert pitch target")
+            .setItems(arrayOf("Automatic chromatic", "Lock current note", "Select concert note")) { _, index ->
+                when (index) {
+                    0 -> setTarget(null)
+                    1 -> if (reading != null) setTarget(reading.midi) else toast("Play a note first")
+                    2 -> manualTarget()
+                }
+            }.show()
+    }
+
+    private fun manualTarget() {
+        val notes = (24..107).toList()
+        val q = config
+        val labels = notes.map { Pitch.name(it) + "   " + format("%.2f Hz", q.targetHz(it)) }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Concert note (sounding pitch)")
+            .setSingleChoiceItems(labels, notes.indexOf(q.target ?: 69)) { dialog, index ->
+                setTarget(notes[index])
+                dialog.dismiss()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun reference() {
+        val panel = panel()
+        val ref = panel.field("A4 reference (400–480 Hz)", config.a4.toString())
+        dialog("A4 reference", panel) {
+            config = config.copy(a4 = ref.number(400.0, 480.0, config.a4))
+            save()
+        }
+    }
+
+    private fun sensitivity() {
+        val panel = panel()
+        val automatic = panel.toggle("Automatic sensitivity", config.automatic)
+        val threshold = panel.field("Manual threshold (dBFS)", config.threshold.toString(), true)
+        threshold.isEnabled = !automatic.isChecked
+        automatic.setOnCheckedChangeListener { _, enabled -> threshold.isEnabled = !enabled }
+        panel.addView(Button(this).apply {
+            text = "Reset automatic sensitivity"
+            setOnClickListener { noiseReset++; toast("Sensitivity reset") }
+        })
+        dialog("Sensitivity", panel) {
+            noiseReset++
+            config = config.copy(automatic = automatic.isChecked, threshold = threshold.number(-85.0, -5.0, config.threshold))
+            save(false)
+        }
+    }
+
+    private fun settings() {
+        val panel = panel()
+        val q = config
+        val instrument = panel.select("Instrument frequency range", InstrumentProfiles.names, q.profile)
+        val temperament = panel.select("Temperament / stretch", Temperament.values().map { it.label }.toTypedArray(),
+            q.tuning.profile.ordinal)
+        val active = TextView(this)
+        panel.addView(active)
+        val context = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(context)
+        val tonic = context.select("Tonal center", Array(12) { Pitch.name(it + 60).dropLast(1) }, q.tuning.tonic)
+        val fundamental = context.select("Horn fundamental (sounding)", Array(61) { Pitch.name(it + 24) },
+            q.tuning.fundamental - 24)
+        val partial = context.select("Harmonic partial", Array(16) { (it+1).toString() }, q.tuning.partial - 1)
+        val custom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        context.addView(custom)
+        val offsets = List(12) { custom.field(Pitch.name(it + 60).dropLast(1) + " offset (cents)",
+            q.tuning.custom[it].toString(), true) }
+        val updateProfile = {
+            val selected = Temperament.values()[temperament.selectedItemPosition.coerceAtLeast(0)]
+            val selectedInstrument = instrument.selectedItemPosition.coerceAtLeast(0)
+            active.text = "Active profile  " + q.tuning.copy(profile = selected).active(selectedInstrument).label
+            context.visibility = if (selected in setOf(Temperament.JUST, Temperament.PYTHAGOREAN,
+                    Temperament.HORN, Temperament.CUSTOM)) View.VISIBLE else View.GONE
+            // Each spinner and its label share a container.
+            (tonic.parent as View).visibility = if (selected == Temperament.JUST || selected == Temperament.PYTHAGOREAN) View.VISIBLE else View.GONE
+            (fundamental.parent as View).visibility = if (selected == Temperament.HORN) View.VISIBLE else View.GONE
+            (partial.parent as View).visibility = if (selected == Temperament.HORN) View.VISIBLE else View.GONE
+            custom.visibility = if (selected == Temperament.CUSTOM) View.VISIBLE else View.GONE
+        }
+        val listener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateProfile()
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        instrument.onItemSelectedListener = listener
+        temperament.onItemSelectedListener = listener
+        updateProfile()
+        val tolerance = panel.field("In-tune tolerance (0.5–15 cents)", q.tolerance.toString())
+        val interval = panel.field("Display averaging and refresh (25–1000 ms)", q.interval.toString())
+        val stability = panel.field("Note stability (50–350 ms)", q.stability.toString())
+        val hold = panel.toggle("Hold last reading", q.hold)
+        val keep = panel.toggle("Keep screen awake", awake)
+        val rings = panel.toggle("Show strobe rings", strobe)
+        dialog("Tuner settings", panel) {
+            config = q.copy(
+                profile = instrument.selectedItemPosition, tolerance = tolerance.number(.5, 15.0, q.tolerance),
+                interval = interval.text.toString().toIntOrNull()?.coerceIn(25, 1000) ?: q.interval,
+                stability = stability.text.toString().toIntOrNull()?.coerceIn(50, 350) ?: q.stability,
+                hold = hold.isChecked,
+                tuning = Tuning(Temperament.values()[temperament.selectedItemPosition], tonic.selectedItemPosition,
+                    offsets.mapIndexed { i, field -> field.number(-40.0, 40.0, q.tuning.custom[i]) },
+                    fundamental.selectedItemPosition + 24, partial.selectedItemPosition + 1)
+            )
+            awake = keep.isChecked
+            strobe = rings.isChecked
+            save(config.copy(hold = q.hold) != q)
+        }
+    }
+
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        setPadding(pad, pad / 2, pad, pad / 2)
+    }
+
+    private fun LinearLayout.field(label: String, initial: String, signed: Boolean = false): EditText {
+        addView(TextView(this@MainActivity).apply { text = label })
+        return EditText(this@MainActivity).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                if (signed) android.text.InputType.TYPE_NUMBER_FLAG_SIGNED else 0
+            contentDescription = label
+            setText(initial)
+            addView(this)
+        }
+    }
+
+    private fun LinearLayout.toggle(label: String, initial: Boolean) = CheckBox(this@MainActivity).apply {
+        text = label
+        isChecked = initial
+        addView(this)
+    }
+
+    private fun LinearLayout.select(label: String, items: Array<String>, selected: Int): Spinner {
+        val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+        row.addView(TextView(this@MainActivity).apply { text = label })
+        val spinner = Spinner(this@MainActivity).apply {
+            contentDescription = label
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items)
+            setSelection(selected)
+        }
+        row.addView(spinner)
+        addView(row)
+        return spinner
+    }
+
+    private fun EditText.number(low: Double, high: Double, fallback: Double) =
+        text.toString().toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(low, high) ?: fallback
+
+    private fun dialog(title: String, panel: LinearLayout, save: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ -> save() }.show()
+    }
+
+    private fun help() {
+        val panel = panel()
+        val sections = resources.getStringArray(R.array.tuner_help)
+        for (section in sections) {
+            panel.addView(TextView(this).apply {
+                text = section
+                textSize = 16f
+                setPadding(0, 0, 0, (14 * resources.displayMetrics.density).toInt())
+            })
+        }
+        AlertDialog.Builder(this).setTitle("About / Help")
+            .setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("Close", null).show()
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    override fun onResume() {
+        super.onResume()
+        start()
+    }
+
+    override fun onPause() {
+        running = false
+        try { recorder?.stop() } catch (_: IllegalStateException) {}
+        deck.signal(false, 0.0, config.hold, "Listening…")
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == 1) {
+            if (hasMic()) start() else deck.signal(false, 0.0, false, "Microphone permission required")
+        }
+    }
+
+    private fun start() {
+        if (worker != null || isFinishing || isDestroyed || !hasMic()) return
+        running = true
+        worker = Thread({
+            var audio: AudioRecord? = null
+            var failed = false
+            try {
+                val rate = 48000
+                val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                require(min > 0)
+                val opened = openRecorder(rate, max(min, 32768))
+                audio = opened
+                recorder = opened
+                capture(opened, rate)
+                failed = running
+            } catch (_: Exception) {
+                failed = running
+            } finally {
+                recorder = null
+                try { audio?.stop() } catch (_: IllegalStateException) {}
+                audio?.release()
+                runOnUiThread {
+                    worker = null
+                    if (failed) {
+                        running = false
+                        deck.signal(false, 0.0, config.hold, "Microphone unavailable")
+                    } else if (window.decorView.isAttachedToWindow && resumed) {
+                        start()
+                    }
+                }
+            }
+        }, "RMS Tuner microphone").apply { start() }
+    }
+
+    private var resumed = false
+    override fun onPostResume() { super.onPostResume(); resumed = true }
+    override fun onStop() { resumed = false; super.onStop() }
+
+    private fun capture(audio: AudioRecord, rate: Int) {
+        val frame = FloatArray(8192)
+        val yinFrame = FloatArray(4096)
+        val pcm = ShortArray(1024)
+        val stage = StageEngine(rate)
+        val gate = NoiseGate()
+        val tracker = NoteTracker()
+        val average = Response()
+        val motion = Response()
+        var current = config
+        var learned = learning.revision
+        var reset = noiseReset
+        var filled = 0
+        var lastValid: Long? = null
+        var lastDisplay: Long? = null
+        while (running) {
+            val count = audio.read(pcm, 0, pcm.size)
+            if (count <= 0) break
+            System.arraycopy(frame, count, frame, 0, frame.size - count)
+            for (i in 0 until count) frame[frame.size - count + i] = pcm[i] / 32768f
+            filled = (filled + count).coerceAtMost(frame.size)
+            if (filled < frame.size) continue
+            val now = SystemClock.elapsedRealtime()
+            val q = config
+            val request = learning
+            if (q.copy(hold = current.hold) != current || learned != request.revision) {
+                tracker.reset()
+                stage.resetTracking()
+                average.reset()
+                motion.reset()
+                lastValid = null
+                lastDisplay = null
+            }
+            current = q
+            if (learned != request.revision) {
+                stage.learn(if (request.learn) 94 else 0)
+                learned = request.revision
+            }
+            if (reset != noiseReset) {
+                gate.reset()
+                reset = noiseReset
+            }
+            val target = q.target?.let(q::targetHz)
+            val focusRatio = 2.0.pow(Pitch.FOCUS_CENTS / 1200.0)
+            val (low, high) = if (target != null) target / focusRatio to target * focusRatio
+                else InstrumentProfiles.ranges[q.profile]
+            val wasLearning = stage.learning
+            val simple = q.mode == "Normal" && target == null
+            val spectral = if (!simple || wasLearning) stage.detect(frame, now, q.mode, low, high, target) else null
+            System.arraycopy(frame, frame.size - yinFrame.size, yinFrame, 0, yinFrame.size)
+            val hz = when {
+                wasLearning -> null
+                simple -> Pitch.detect(yinFrame, rate)?.takeIf { it in low..high }
+                spectral != null -> {
+                    val yin = Pitch.detect(yinFrame, rate)
+                    if (yin != null && yin in low..high && abs(Pitch.cents(yin, spectral)) < 20) (spectral + yin) / 2
+                    else spectral
+                }
+                else -> null
+            }
+            val db = Pitch.level(frame)
+            val threshold = gate.update(db, hz != null, q.automatic, q.threshold)
+            val raw = if (gate.accept(db, threshold)) hz?.let { q.reading(it) } else null
+            val detected = lastValid
+            if (raw == null && detected != null && now - detected > 300) {
+                tracker.reset()
+                average.reset()
+                motion.reset()
+                lastDisplay = null
+                lastValid = null
+            }
+            val confirmation = if (q.mode == "Stage" && q.target == null) max(150, q.stability) else q.stability
+            val confirmed = tracker.accept(raw, now, confirmation)
+            val visible = tracker.confirmed
+            if (raw != null) lastValid = now
+            var display: Reading? = null
+            var fast: Reading? = null
+            if (raw != null && visible != null) {
+                val coherent = confirmed ?: q.reading(raw.hz, visible.midi)?.takeIf { abs(it.cents) <= 145 }
+                if (coherent != null) {
+                    fun read(hz: Double) = q.reading(hz, visible.midi) ?: coherent
+                    fast = motion.add(coherent, now, 85, ::read)
+                    val averaged = average.add(coherent, now, q.interval, ::read)
+                    val shownAt = lastDisplay
+                    if (shownAt == null || average.changed || now - shownAt >= q.interval) {
+                        lastDisplay = now
+                        display = averaged
+                    }
+                }
+            }
+            val live = lastValid != null && visible != null && !wasLearning
+            val status = if (wasLearning) "Learning background…" else "Listening…"
+            runOnUiThread {
+                if (running && config == q && learning == request) {
+                    deck.meter(db, threshold)
+                    display?.let { deck.show(it, q.targetHz(it.midi)) }
+                    deck.signal(live, fast?.cents, q.hold, status)
+                }
+            }
+        }
+    }
+
+    private fun openRecorder(rate: Int, buffer: Int): AudioRecord {
+        val manager = getSystemService(AUDIO_SERVICE) as AudioManager
+        val sources = buildList {
+            if (manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true") {
+                add(MediaRecorder.AudioSource.UNPROCESSED)
+            }
+            add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+            add(MediaRecorder.AudioSource.MIC)
+        }
+        for (source in sources) {
+            var audio: AudioRecord? = null
+            try {
+                audio = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buffer)
+                if (audio.state == AudioRecord.STATE_INITIALIZED) {
+                    audio.startRecording()
+                    if (audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) return audio
+                }
+            } catch (_: IllegalStateException) {}
+            catch (_: IllegalArgumentException) {}
+            audio?.release()
+        }
+        error("No microphone source available")
+    }
 }
+
+internal fun format(pattern: String, vararg values: Any): String = String.format(Locale.US, pattern, *values)

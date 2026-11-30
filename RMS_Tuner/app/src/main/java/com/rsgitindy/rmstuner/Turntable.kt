@@ -1,0 +1,446 @@
+package com.rsgitindy.rmstuner
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.SystemClock
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+internal class Turntable(
+    context: Context, settings: () -> Unit, reference: () -> Unit,
+    mode: () -> Unit, sensitivity: () -> Unit
+) : ViewGroup(context) {
+    private val surface = DeckSurface(context)
+    private val gear = button("⚙", "Settings and help", settings)
+    private val a4 = button("", "A4 reference", reference)
+    private val detection = button("", "Detection mode", mode)
+    private val gate = button("", "Sensitivity", sensitivity)
+    private val buttons = listOf(gear, a4, detection, gate)
+    private var landscape = false
+    private var scale = 1f
+    private var xOrigin = 0f
+    private var yOrigin = 0f
+    private var minimumTouch = 0
+
+    val reading get() = surface.reading
+
+    init {
+        setBackgroundColor(Color.BLACK)
+        addView(surface)
+        buttons.forEach { addView(it) }
+    }
+
+    private fun button(label: String, description: String, click: () -> Unit) = Button(context).apply {
+        text = label
+        contentDescription = description
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        setTextColor(0xfffff5e7.toInt())
+        ellipsize = TextUtils.TruncateAt.END
+        maxLines = 2
+        setPadding(3, 0, 3, 0)
+        minimumWidth = 0
+        minimumHeight = 0
+        minWidth = 0
+        minHeight = 0
+        stateListAnimator = null
+        val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xff45413e.toInt(), 0xff1d1b1a.toInt(), 0xff090909.toInt()))
+        gloss.cornerRadius = 10 * resources.displayMetrics.density
+        gloss.setStroke(1.coerceAtLeast(resources.displayMetrics.density.roundToInt()), 0xffaaa097.toInt())
+        background = RippleDrawable(ColorStateList.valueOf(0x65ffffff), gloss, null)
+        setOnClickListener { click() }
+    }
+
+    fun configure(reference: Double, tolerance: Double, mode: String, target: Int?,
+                  automatic: Boolean, threshold: Double, rings: Boolean) {
+        a4.text = format("A4 = %.1f Hz", reference)
+        a4.contentDescription = "A4 reference, " + format("%.1f hertz", reference)
+        detection.text = if (target != null) "● Focus · " + Pitch.name(target) + " ▾" else "● " + mode + " Mode ▾"
+        detection.contentDescription = if (target != null) "Detection mode, Focus, " + Pitch.name(target)
+            else "Detection mode, " + mode
+        gate.text = if (automatic) "Sensitivity\nAutomatic ▾" else "Sensitivity\n" + format("%.0f dBFS ▾", threshold)
+        gate.contentDescription = if (automatic) "Sensitivity, automatic" else "Sensitivity, manual threshold $threshold dBFS"
+        surface.tolerance = tolerance
+        surface.rings = rings
+        surface.target = target
+        surface.invalidate()
+    }
+
+    fun clear() {
+        surface.reading = null
+        surface.live = false
+        surface.message = "Listening…"
+        surface.invalidate()
+    }
+
+    fun discardHeld() {
+        if (!surface.live) clear()
+    }
+
+    fun meter(db: Double, threshold: Double) {
+        surface.level = db
+        surface.threshold = threshold
+    }
+
+    fun show(reading: Reading, targetHz: Double) {
+        surface.reading = reading
+        surface.contentDescription = format("%s%d, %.2f hertz, %+.1f cents, target %.2f hertz",
+            reading.note, reading.octave, reading.hz, reading.cents, targetHz)
+    }
+
+    fun signal(live: Boolean, cents: Double?, hold: Boolean, status: String) {
+        surface.live = live
+        cents?.let { surface.motionCents = it }
+        surface.message = status
+        if (!live && !hold) surface.reading = null
+        if (!live) {
+            val r = surface.reading
+            surface.contentDescription = if (r == null) status
+                else format("%s. Holding %s%d, %.2f hertz, %+.1f cents", status, r.note, r.octave, r.hz, r.cents)
+        }
+        surface.invalidate()
+    }
+
+    private fun positions() = if (landscape) LANDSCAPE_CONTROLS else PORTRAIT_CONTROLS
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        landscape = w > h
+        val virtualWidth = if (landscape) 860f else 400f
+        val virtualHeight = if (landscape) 420f else 880f
+        scale = min(w / virtualWidth, h / virtualHeight)
+        xOrigin = (w - scale * virtualWidth) / 2
+        yOrigin = (h - scale * virtualHeight) / 2
+        minimumTouch = ceil(48 * resources.displayMetrics.density).toInt()
+        surface.measure(exact(w), exact(h))
+        surface.setLayout(landscape, scale, xOrigin, yOrigin)
+        for ((i, rect) in positions().withIndex()) {
+            val button = buttons[i]
+            val styledSize = (if (i == 0) 30f else if (i == 3) 19f else 22f) * scale
+            button.setTextSize(TypedValue.COMPLEX_UNIT_PX, styledSize.coerceAtLeast(1f))
+            button.measure(exact((rect.width() * scale).roundToInt().coerceAtLeast(minimumTouch)),
+                exact((rect.height() * scale).roundToInt().coerceAtLeast(minimumTouch)))
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        surface.layout(0, 0, width, height)
+        var nextTop = 0
+        for ((i, rect) in positions().withIndex()) {
+            val button = buttons[i]
+            val left = (xOrigin + rect.centerX() * scale - button.measuredWidth / 2f).roundToInt()
+                .coerceIn(0, (width - button.measuredWidth).coerceAtLeast(0))
+            val desiredTop = (yOrigin + rect.centerY() * scale - button.measuredHeight / 2f).roundToInt()
+            val top = desiredTop.coerceAtLeast(nextTop).coerceAtMost((height - button.measuredHeight).coerceAtLeast(0))
+            button.layout(left, top, left + button.measuredWidth, top + button.measuredHeight)
+            nextTop = top + button.measuredHeight
+        }
+    }
+
+    private fun exact(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+
+    private companion object {
+        val PORTRAIT_CONTROLS = arrayOf(RectF(267f, 42f, 327f, 92f), RectF(198f, 104f, 360f, 145f),
+            RectF(198f, 153f, 360f, 197f), RectF(198f, 205f, 360f, 254f))
+        val LANDSCAPE_CONTROLS = arrayOf(RectF(777f, 90f, 833f, 144f), RectF(623f, 155f, 833f, 205f),
+            RectF(623f, 219f, 833f, 273f), RectF(623f, 286f, 833f, 354f))
+    }
+}
+
+private class DeckSurface(context: Context) : View(context) {
+    var reading: Reading? = null
+    var live = false
+    var level = -120.0
+    var threshold = -65.0
+    var message = "Listening…"
+    var tolerance = 3.0
+    var motionCents = 0.0
+    var rings = true
+    var target: Int? = null
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val panelPortrait by lazy { BitmapFactory.decodeResource(resources, R.drawable.deck_portrait) }
+    private val panelLandscape by lazy { BitmapFactory.decodeResource(resources, R.drawable.deck_landscape) }
+    private val arm by lazy { BitmapFactory.decodeResource(resources, R.drawable.deck_tonearm) }
+    private val brand by lazy { BitmapFactory.decodeResource(resources, R.drawable.deck_brand) }
+    private val motion = StrobeMotion()
+    private val ringPaths = Array(3) { Path() }
+    private val groovePath = Path()
+    private val panel = RectF()
+    private val platterClip = Path()
+    private val grooveClip = Path()
+    private val discShader = RadialGradient(0f, 0f, 1f,
+        intArrayOf(Color.BLACK, 0xff090909.toInt(), 0xff151515.toInt(), Color.BLACK, 0xff181818.toInt()),
+        floatArrayOf(0f, .44f, .72f, .91f, 1f), Shader.TileMode.CLAMP)
+    private val reflectionShader = SweepGradient(0f, 0f,
+        intArrayOf(0x00ffffff, 0x30c6d2dd, 0x00ffffff, 0x00ffffff, 0x22c6d2dd, 0x00ffffff, 0x00ffffff),
+        floatArrayOf(0f, .045f, .12f, .46f, .54f, .62f, 1f))
+    private var lastDraw = 0L
+    private var landscape = false
+    private var scale = 1f
+    private var xOrigin = 0f
+    private var yOrigin = 0f
+    private val parchment = 0xfffff0dc.toInt()
+    private val idle = 0xffa7a49f.toInt()
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        isFocusable = true
+        contentDescription = message
+        platterClip.addCircle(0f, 0f, 1f, Path.Direction.CW)
+        grooveClip.fillType = Path.FillType.EVEN_ODD
+        grooveClip.addCircle(0f, 0f, .81f, Path.Direction.CW)
+        grooveClip.addCircle(0f, 0f, .51f, Path.Direction.CW)
+        for (i in 0..47) groovePath.addCircle(0f, 0f, .51f + i * .0063f, Path.Direction.CW)
+        val marks = intArrayOf(64, 60, 56)
+        for (ring in marks.indices) {
+            val outer = .944f - .073f * ring
+            val inner = outer - .035f
+            val count = marks[ring]
+            for (i in 0 until count) {
+                val a = 2 * Math.PI * i / count
+                val b = a + (2 * Math.PI / count) * .48
+                fun x(r: Float, angle: Double) = (r * kotlin.math.cos(angle)).toFloat()
+                fun y(r: Float, angle: Double) = (r * kotlin.math.sin(angle)).toFloat()
+                ringPaths[ring].apply {
+                    moveTo(x(inner, a), y(inner, a))
+                    lineTo(x(outer, a), y(outer, a))
+                    lineTo(x(outer, b), y(outer, b))
+                    lineTo(x(inner, b), y(inner, b))
+                    close()
+                }
+            }
+        }
+    }
+
+    fun setLayout(wide: Boolean, factor: Float, left: Float, top: Float) {
+        landscape = wide
+        scale = factor
+        xOrigin = left
+        yOrigin = top
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (scale <= 0f) return
+        val frame = SystemClock.uptimeMillis()
+        val elapsed = if (lastDraw == 0L) 0.0 else ((frame - lastDraw) / 1000.0).coerceIn(0.0, .05)
+        lastDraw = if (live || abs(motion.reflection) > 0f) frame else 0
+        motion.advance(elapsed, motionCents, tolerance, live, rings)
+        val r = reading
+        val tint = r?.let { intonationColor(if (live) motionCents else it.cents, tolerance) } ?: idle
+        val width = if (landscape) 860f else 400f
+        val height = if (landscape) 420f else 880f
+        c.save()
+        c.translate(xOrigin, yOrigin)
+        c.scale(scale, scale)
+        panel.set(0f, 0f, width, height)
+        val clipping = Path().apply { addRoundRect(panel, 31f, 31f, Path.Direction.CW) }
+        c.clipPath(clipping)
+        p.color = Color.WHITE
+        c.drawBitmap(if (landscape) panelLandscape else panelPortrait, null, panel, p)
+        c.save()
+        val bx = if (landscape) 718f else 134f
+        val by = if (landscape) 82f else 77f
+        c.rotate(-10f, bx, by)
+        c.drawBitmap(brand, null, RectF(bx - 109f, by - 31f, bx + 109f, by + 31f), p)
+        c.restore()
+        if (landscape) {
+            fader(c, 99f, 354f, 96f, true, true, tint)
+            fader(c, 163f, 354f, 96f, true, false, tint)
+            platter(c, 416f, 210f, 178f, tint)
+            tonearm(c, 463f, 15f, 621f, 387f)
+        } else {
+            fader(c, 359f, 54f, 345f, false, true, tint)
+            fader(c, 434f, 54f, 345f, false, false, tint)
+            platter(c, 180f, 676f, 166f, tint)
+            tonearm(c, 233f, 495f, 377f, 834f)
+        }
+        c.restore()
+        if (live || abs(motion.reflection) > 0f) postInvalidateOnAnimation()
+    }
+
+    private fun platter(c: Canvas, x: Float, y: Float, radius: Float, tint: Int) {
+        c.save()
+        c.translate(x, y)
+        c.scale(radius, radius)
+        p.color = 0xaa000000.toInt()
+        c.drawCircle(.012f, .016f, 1.01f, p)
+        c.clipPath(platterClip)
+        p.shader = discShader
+        c.drawCircle(0f, 0f, 1f, p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = .0023f
+        p.color = 0xff202020.toInt()
+        c.drawPath(groovePath, p)
+        p.style = Paint.Style.FILL
+        c.save()
+        c.clipPath(grooveClip)
+        c.rotate(177f + motion.reflection)
+        p.shader = reflectionShader
+        p.color = Color.WHITE
+        c.drawCircle(0f, 0f, .82f, p)
+        p.shader = null
+        c.restore()
+
+        if (rings) {
+            val colors = intArrayOf(0xffcdfac0.toInt(), 0xffe9ee42.toInt(), 0xffefefed.toInt())
+            for (i in ringPaths.indices) {
+                c.save()
+                c.rotate(motion.phases[i])
+                p.color = if (reading != null) colors[i] else 0xff555550.toInt()
+                c.drawPath(ringPaths[i], p)
+                c.restore()
+            }
+            if (reading != null) {
+                p.color = tint and 0x00ffffff or 0x33000000
+                c.drawRoundRect(-.065f, -1f, .065f, -.62f, .035f, .035f, p)
+                p.color = tint
+                c.drawRoundRect(-.020f, -1f, .020f, -.62f, .01f, .01f, p)
+            }
+        }
+        c.restore()
+
+        val r = reading
+        val note = r?.let { it.note + it.octave } ?: target?.let(Pitch::name) ?: "—"
+        label(c, r?.let { format("%.2f Hz", it.hz) } ?: message, x, y - radius * .42f,
+            radius * if (r != null) .155f else .094f, parchment, true)
+        label(c, note, x, y + radius * .28f, radius * if (note.length > 2) .65f else .82f, tint, true)
+        if (r != null) {
+            val cents = if (live) motionCents else r.cents
+            label(c, format("%+.1f¢", cents), x, y + radius * .56f, radius * .23f, tint, true)
+            if (!live) label(c, "HOLD", x, y + radius * .69f, radius * .085f, parchment, true)
+        }
+    }
+
+    private fun tonearm(c: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
+        p.color = Color.WHITE
+        c.drawBitmap(arm, null, RectF(left, top, right, bottom), p)
+    }
+
+    private fun fader(c: Canvas, position: Float, start: Float, end: Float, vertical: Boolean, input: Boolean, tint: Int) {
+        val r = reading
+        val inputAmount = ((level + 60) / 60).coerceIn(0.0, 1.0)
+        val cents = if (live) motionCents else r?.cents ?: 0.0
+        val fraction = if (input) inputAmount else ((cents + 20) / 40).coerceIn(0.0, 1.0)
+        val length = abs(end - start)
+        val point = (length * fraction).toFloat()
+        c.save()
+        if (vertical) {
+            c.translate(position, start)
+            c.rotate(-90f)
+        } else {
+            c.translate(start, position)
+        }
+        p.color = 0xff070707.toInt()
+        c.drawRoundRect(-11f, -12f, length + 11f, 12f, 10f, 10f, p)
+        p.shader = LinearGradient(0f, -10f, 0f, 10f, 0xff777573.toInt(), 0xff22201d.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(-8f, -9f, length + 8f, 9f, 8f, 8f, p)
+        p.shader = null
+        p.color = 0xff050505.toInt()
+        c.drawRoundRect(-6f, -6f, length + 6f, 6f, 6f, 6f, p)
+        if (point > 0 && (input || r != null)) {
+            p.color = tint and 0x00ffffff or 0x3b000000
+            c.drawRoundRect(-1f, -6f, point + 1f, 6f, 4f, 4f, p)
+            p.color = tint
+            c.drawRoundRect(0f, -2.5f, point, 2.5f, 2.5f, 2.5f, p)
+        }
+        if (input) {
+            for (i in 0 until 36) {
+                val segment = i / 36.0
+                p.color = when {
+                    inputAmount <= segment -> 0xff2c2b26.toInt()
+                    segment < .65 -> 0xff62ef33.toInt()
+                    segment < .85 -> 0xffefd92c.toInt()
+                    else -> 0xffffaa23.toInt()
+                }
+                val near = if (vertical) -30f else -29f
+                c.drawRoundRect(i * length / 36, near, (i + .73f) * length / 36, near + 10f, 1f, 1f, p)
+            }
+            val thresholdX = ((threshold + 60) / 60).coerceIn(0.0, 1.0).toFloat() * length
+            p.color = parchment
+            p.strokeWidth = 1.3f
+            c.drawLine(thresholdX, -31f, thresholdX, -18f, p)
+        }
+        if (input || r != null) cap(c, point, if (input) null else tint)
+        c.restore()
+
+        if (vertical) {
+            val titleX = position + if (input) -8f else 17f
+            label(c, if (input) "Input Meter" else "Intonation", titleX, 46f, 15f, parchment)
+            label(c, if (input) "(dBFS)" else "(cents)", titleX, 62f, 15f, parchment)
+        } else {
+            label(c, if (input) "Input Meter (dBFS)" else "Intonation (cents)", start + 57f, position - if (input) 68f else 25f,
+                15f, parchment)
+        }
+        val low = if (input) -60 else -20
+        val high = if (input) 0 else 20
+        val step = if (input) 10 else 5
+        for (value in low..high step step) {
+            val offset = (value - low) * length / (high - low)
+            val text = if (value > 0) "+$value" else value.toString()
+            if (vertical) {
+                label(c, text, position + if (input) -42f else 36f, start - offset + 5f, 16f, parchment)
+            } else {
+                val x = start + offset
+                val y = position + if (input) -45f else 34f
+                c.save()
+                c.rotate(90f, x, y)
+                label(c, text, x, y + 5f, 15f, parchment)
+                c.restore()
+            }
+        }
+    }
+
+    private fun cap(c: Canvas, x: Float, dot: Int?) {
+        p.color = 0xb8000000.toInt()
+        c.drawRoundRect(x - 17f, -11f, x + 18f, 17f, 5f, 5f, p)
+        p.shader = LinearGradient(x - 16f, -14f, x + 16f, 15f,
+            intArrayOf(0xff94704c.toInt(), 0xfff6eee6.toInt(), 0xff81746b.toInt(), 0xffdedad1.toInt(), 0xff96643a.toInt()),
+            floatArrayOf(0f, .24f, .49f, .73f, 1f), Shader.TileMode.CLAMP)
+        p.color = Color.WHITE
+        c.drawRoundRect(x - 16f, -14f, x + 16f, 14f, 5f, 5f, p)
+        p.shader = null
+        p.color = 0xafffffff.toInt()
+        p.strokeWidth = 1f
+        c.drawLine(x, -11f, x, 11f, p)
+        if (dot != null) {
+            p.color = 0xff302b22.toInt()
+            c.drawCircle(x, 0f, 7f, p)
+            p.color = dot
+            c.drawCircle(x, 0f, 5.5f, p)
+        }
+    }
+
+    private fun label(c: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
+        p.color = color
+        p.textSize = size
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        c.drawText(text, x, y, p)
+    }
+}

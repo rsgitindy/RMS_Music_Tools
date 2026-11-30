@@ -45,14 +45,14 @@ class StageEngine(private val rate:Int=48000,private val size:Int=16384){
   val candidates=ArrayList<Candidate>()
   for(p in strong)for(h in 1..5){
    val f=p.hz/h;if(f !in low..high)continue
-   if(target!=null&&abs(1200*ln(f/target)/ln(2.0))>75)continue
+   if(target!=null&&abs(Pitch.cents(f,target))>Pitch.FOCUS_CENTS)continue
    val fundamental=near(f);var score=0.0;var count=0;var sum=0.0;var weights=0.0
    for(k in 1..6){val q=near(f*k)?:continue;val weight=sqrt(q.power/top)/sqrt(k.toDouble());score+=weight;count++;sum+=q.hz/k*weight;weights+=weight}
    if(fundamental==null&&(count<3||near(f*2)==null||near(f*3)==null))continue
    if(fundamental!=null&&fundamental.power<top*.008&&count<2)continue
    if(weights==0.0)continue
    val hz=sum/weights
-   if(target!=null&&abs(1200*ln(hz/target)/ln(2.0))>75)continue
+   if(target!=null&&abs(Pitch.cents(hz,target))>Pitch.FOCUS_CENTS)continue
    if(fundamental==null)score*=.75
    if(candidates.none{abs(1200*ln(it.hz/hz)/ln(2.0))<25})candidates.add(Candidate(hz,score))
   }
@@ -68,6 +68,7 @@ class StageEngine(private val rate:Int=48000,private val size:Int=16384){
  }
 }
 object InstrumentProfiles{
- val names=arrayOf("Universal","Flute","Clarinet","Alto saxophone","Tenor saxophone","Trumpet","French horn","Trombone","Euphonium","Tuba")
- val ranges=arrayOf(25.0 to 5000.0,250.0 to 2200.0,140.0 to 2000.0,130.0 to 900.0,100.0 to 700.0,150.0 to 1200.0,55.0 to 900.0,55.0 to 650.0,40.0 to 650.0,25.0 to 400.0)
+ val names=arrayOf("Universal","Flute","Clarinet","Alto saxophone","Tenor saxophone","Trumpet","French horn","Trombone","Euphonium","Tuba","Electronic keyboard","Upright piano","Grand piano","Concert grand piano")
+ val ranges=arrayOf(25.0 to 5000.0,250.0 to 2200.0,140.0 to 2000.0,130.0 to 900.0,100.0 to 700.0,150.0 to 1200.0,55.0 to 900.0,55.0 to 650.0,40.0 to 650.0,25.0 to 400.0,
+  25.0 to 5000.0,25.0 to 4300.0,25.0 to 4300.0,25.0 to 4300.0)
 }
