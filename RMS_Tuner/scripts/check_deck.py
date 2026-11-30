@@ -12,7 +12,7 @@ CONTROLS = ("Settings and help", "A4 reference", "Detection mode", "Sensitivity"
 
 
 def adb(*args):
-    return subprocess.check_output(["adb", *args])
+    return subprocess.check_output(["adb", *args], timeout=30)
 
 
 def screen(wide, name):
@@ -27,7 +27,9 @@ def screen(wide, name):
 
 
 def hierarchy():
-    adb("shell", "uiautomator", "dump", "/sdcard/deck.xml")
+    output = adb("shell", "uiautomator", "dump", "/sdcard/deck.xml")
+    if b"dumped to" not in output:
+        raise RuntimeError(output.decode(errors="replace"))
     return ET.fromstring(adb("exec-out", "cat", "/sdcard/deck.xml"))
 
 
@@ -46,6 +48,19 @@ def check_controls(width, height, minimum):
     return found
 
 
+def wait_for_controls(width, height, minimum):
+    deadline = time.monotonic() + 45
+    while True:
+        try:
+            return check_controls(width, height, minimum)
+        except (AssertionError, RuntimeError, ET.ParseError) as error:
+            if time.monotonic() >= deadline:
+                print(adb("shell", "dumpsys", "activity", "top").decode(errors="replace")[:3500])
+                print(adb("logcat", "-b", "crash", "-d").decode(errors="replace"))
+                raise AssertionError("Tuner controls did not become ready") from error
+            time.sleep(1)
+
+
 def tap(point):
     adb("shell", "input", "tap", *map(str, point))
 
@@ -53,16 +68,20 @@ def tap(point):
 def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     adb("install", "-g", "app/build/outputs/apk/debug/app-debug.apk")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "input", "keyevent", "82")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
     adb("shell", "settings", "put", "system", "user_rotation", "0")
-    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+    launch = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+    print(launch.decode(errors="replace"))
+    assert b"Status: ok" in launch, launch
 
     density = int(re.findall(rb"(\d+)", adb("shell", "wm", "density"))[-1])
     minimum = 48 * density // 160
     pid = adb("shell", "pidof", PACKAGE)
     width, height = screen(False, "portrait")
-    controls = check_controls(width, height, minimum)
+    controls = wait_for_controls(width, height, minimum)
     screen(False, "portrait")
     tap(controls["Settings and help"])
     for elem in hierarchy().iter("node"):
@@ -80,7 +99,7 @@ def main():
 
     adb("shell", "settings", "put", "system", "user_rotation", "1")
     width, height = screen(True, "landscape")
-    check_controls(width, height, minimum)
+    wait_for_controls(width, height, minimum)
     screen(True, "landscape")
     assert adb("shell", "pidof", PACKAGE) == pid
     print("Portrait and landscape controls are visible, ordered, and at least 48 dp. About / Help opens.")
