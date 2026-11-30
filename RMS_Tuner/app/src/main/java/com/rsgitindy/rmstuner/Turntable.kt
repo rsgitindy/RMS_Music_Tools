@@ -92,6 +92,7 @@ internal class Turntable(
         surface.reading = null
         surface.live = false
         surface.message = "Listening…"
+        surface.contentDescription = surface.message
         surface.invalidate()
     }
 
@@ -111,6 +112,9 @@ internal class Turntable(
     }
 
     fun signal(live: Boolean, cents: Double?, hold: Boolean, status: String) {
+        if (!live && surface.live && hold) {
+            surface.reading = surface.reading?.copy(cents = surface.motionCents)
+        }
         surface.live = live
         cents?.let { surface.motionCents = it }
         surface.message = status

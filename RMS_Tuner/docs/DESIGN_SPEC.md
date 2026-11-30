@@ -1,4 +1,8 @@
 # Design specification
+
+## v0.4.0 preview layout
+The implementation follows the approved [landscape](design/Approved_Landscape_Layout.png) and [portrait](design/Approved_Portrait_Layout.png) compositions. The board, branding and isolated tonearm are static art. Text, tracks, fader caps, platter rings and highlight are separate layers. Cents and intonation color use the short motion stream. The measured Hz display uses the configured averaging and refresh interval. The target and advanced controls are available through the gear or the dedicated mode, sensitivity and A4 buttons.
+
 Classic high-contrast original tuner: black, large note, amber out of tune and green in tune, rectangular slider at bottom, dBFS meter and threshold at left. Fast 48 kHz capture independent of adjustable display averaging 25–1000 ms, default 250. Hold last reading indefinitely by default; freeze strobe on hold. Auto or manual sensitivity. Auto chromatic, lock current, or select concert note. Keep screen awake enabled by default, configurable and persistent. No network or ads. Performance targets require measurement; strobe is simulated.
 
 ## Continuous pitch tracking — v0.3.1 requirement (pending)

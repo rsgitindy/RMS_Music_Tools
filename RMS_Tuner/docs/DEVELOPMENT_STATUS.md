@@ -1,4 +1,8 @@
 # Status — 2026-11-29
+
+## 0.4.0 development preview
+The approved layout references and provisional asset archive are committed. The preview implements independent tuning targets, continuous tracking and the reference-based portrait and landscape deck. The regression suite covers synthetic pitch steps, sweeps, vibrato, gate recovery, Stage competition, corrected targets and strobe motion. Physical device checks remain open for readability, clipping, touch targets, rotation, audio latency, Stage rejection, performance and battery. Formal release and merge await user approval after physical testing.
+
 0.1.0 user reported working. 0.2.0 source implements approved response, hold, sensitivity, concert pitch target, display and screen awake changes. Build and device tests pending. 48 kHz capture retained. Target mode rejects detected fundamentals outside ±75 cents; not a polyphonic selective detector. Automatic sensitivity uses a simple adaptive noise floor; test in ensemble noise. Strobe is simulated. Debug signing may differ between CI builds; permanent signing remains pending. Next validate CI, device responsiveness, hold, sensitivity, target and awake toggle. Main branch untouched.
 
 ## 0.2.1

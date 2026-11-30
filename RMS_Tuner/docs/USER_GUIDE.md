@@ -1,4 +1,8 @@
 # User guide
+
+## v0.4.0 preview
+The record places measured Hz above the note and signed cents below. The faders are read-only. The dBFS cap and segmented meter respond to digital input over −60 to 0 dBFS. The intonation cap stays within ±20 cents while the readout shows the actual difference. Sharp turns the rings clockwise, flat turns them counterclockwise, and they settle within tolerance. The gear opens settings, concert pitch target, and About / Help. A4, detection mode, and sensitivity have dedicated buttons. [Tuning profiles](TUNING_PROFILES.md) explains the temperament and stretch options.
+
 Install the development APK and grant microphone permission. Auto detects nearest note; tap Auto/Target to lock the last detected note or select a sounding concert pitch C1–B7. Locked mode rejects unrelated detected pitches outside ±75 cents. Settings: display response 25–1000 ms (250 default), automatic or manual sensitivity (dBFS), hold last reading, keep screen awake, A4 reference, tolerance and simulated strobe. Green means in tune; amber means flat or sharp. HOLD retains last reading during silence. Meter shows relative digital level, not acoustic SPL. Debug APK may require uninstalling previous debug version if signatures differ.
 
 ## 0.2.1

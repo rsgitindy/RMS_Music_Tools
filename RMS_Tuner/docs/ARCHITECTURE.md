@@ -1,4 +1,10 @@
 # Architecture
+
+## 0.4.0 preview architecture
+PitchDetector owns the Stage spectral path and Normal YIN path. Tracking combines gate-qualified input, note confirmation, a short motion stream and the longer measured-frequency display response. It expires dated samples before testing jumps, rejects a lone large deviation, and accepts a coherent group. A 300 ms validity window tolerates detection gaps. Stage retains its harmonic scores, prior preference and ambiguity check. A distinct challenger may replace a prior after 160 ms of sustained dominance.
+The corrected frequency model supplies the chromatic target, Focus limits and cents stream. See [tuning profiles](TUNING_PROFILES.md). Audio capture uses the existing microphone source fallback. Background learning is held for the Activity session.
+Turntable uses native controls over a Canvas surface. The panel, branding, tonearm, blank vinyl, grooves, reflection, three ring paths, tracks, caps and readings are composited separately. A single Activity reflows the deck at size changes so rotation preserves audio and the current reading. The root uses the Android content area inside the system bars.
+
 Native Kotlin Activity and Canvas, 48 kHz mono PCM, 4096 sample window, 1024 sample hop. YIN pitch estimate, adaptive noise floor or manual dBFS gate. Response averages log frequency over selected interval, resets on note change or silence; UI throttled separately from capture. Target rejects estimates outside ±75 cents. SharedPreferences store configuration; window keep-screen-on flag controls timeout. No audio storage or networking. Simulated strobe. Test lifecycle, CPU and accuracy on physical devices.
 
 ## 0.3.0 Stage engine

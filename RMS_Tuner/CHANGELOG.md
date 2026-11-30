@@ -1,4 +1,8 @@
 # Changelog
+
+## 0.4.0 development preview
+Continuous cent tracking and bounded sustained-note reacquisition, with separate note confirmation and preserved Stage and Focus detection. Independent temperament and stretch targets, rebuilt two-orientation turntable, three strobe rings, live faders, groove reflection and About / Help. Physical acceptance pending.
+
 ## 0.3.0 — 2026-11-29
 Stage spectral engine, harmonic candidates, tracked pitch preference, ambiguity rejection, Focus frequency search, microphone source fallback, instrument profiles and background learning. Normal retains YIN. Development CI passed; field testing ongoing.
 ## 0.2.1-dev

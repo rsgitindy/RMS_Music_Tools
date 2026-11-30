@@ -1,4 +1,8 @@
 # Test plan
+
+## v0.4.0 preview
+Run the existing tests and the tracking, tuning and strobe regressions. The tracking suite passes phase-continuous 48 kHz windows through the same detector, gate and tracker used by the activity. It logs modeled input-to-motion and input-to-display response for sustained steps. Device latency also includes input buffering, scheduling and display presentation. Use the [v0.4.0 acceptance checklist](V0.4.0_ACCEPTANCE_CRITERIA.md) for the remaining installation, rotation, visual, acoustic and battery evaluation.
+
 Run pitch and response unit tests. On phone and Fire tablet test 25/100/250/500/1000 ms response, sustained note stability, note changes, silence hold and resume, hold disabled, auto/manual gate in quiet/noise, dBFS meter, lock current and manual B-flat target rejection, settings persistence, screen timeout toggle, rotation, background/resume, permission denial, accuracy against reference and battery. Check debug signature compatibility before installing. Record measured results.
 
 ## 0.2.1

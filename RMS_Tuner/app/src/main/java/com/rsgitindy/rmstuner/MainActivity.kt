@@ -22,18 +22,20 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.pow
 
 class MainActivity : Activity() {
+    private companion object { const val SAMPLE_RATE = 48000 }
     private lateinit var deck: Turntable
     private var worker: Thread? = null
+    private var resumed = false
     @Volatile private var running = false
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var learning = LearningRequest()
     @Volatile private var noiseReset = 0
     @Volatile private var config = Config()
+    private val detector = PitchDetector(SAMPLE_RATE)
+    private var handledLearning = 0
     private var awake = true
     private var strobe = true
     private val prefs by lazy { getSharedPreferences("tuner", MODE_PRIVATE) }
@@ -300,10 +302,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         start()
     }
 
     override fun onPause() {
+        resumed = false
         running = false
         try { recorder?.stop() } catch (_: IllegalStateException) {}
         deck.signal(false, 0.0, config.hold, "Listening…")
@@ -324,13 +328,13 @@ class MainActivity : Activity() {
             var audio: AudioRecord? = null
             var failed = false
             try {
-                val rate = 48000
+                val rate = SAMPLE_RATE
                 val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 require(min > 0)
                 val opened = openRecorder(rate, max(min, 32768))
                 audio = opened
                 recorder = opened
-                capture(opened, rate)
+                capture(opened)
                 failed = running
             } catch (_: Exception) {
                 failed = running
@@ -351,25 +355,15 @@ class MainActivity : Activity() {
         }, "RMS Tuner microphone").apply { start() }
     }
 
-    private var resumed = false
-    override fun onPostResume() { super.onPostResume(); resumed = true }
-    override fun onStop() { resumed = false; super.onStop() }
-
-    private fun capture(audio: AudioRecord, rate: Int) {
+    private fun capture(audio: AudioRecord) {
         val frame = FloatArray(8192)
-        val yinFrame = FloatArray(4096)
         val pcm = ShortArray(1024)
-        val stage = StageEngine(rate)
+        detector.reset()
         val gate = NoiseGate()
-        val tracker = NoteTracker()
-        val average = Response()
-        val motion = Response()
+        val tracking = Tracking()
         var current = config
-        var learned = learning.revision
         var reset = noiseReset
         var filled = 0
-        var lastValid: Long? = null
-        var lastDisplay: Long? = null
         while (running) {
             val count = audio.read(pcm, 0, pcm.size)
             if (count <= 0) break
@@ -380,78 +374,33 @@ class MainActivity : Activity() {
             val now = SystemClock.elapsedRealtime()
             val q = config
             val request = learning
-            if (q.copy(hold = current.hold) != current || learned != request.revision) {
-                tracker.reset()
-                stage.resetTracking()
-                average.reset()
-                motion.reset()
-                lastValid = null
-                lastDisplay = null
+            if (q.copy(hold = current.hold) != current || handledLearning != request.revision) {
+                tracking.reset()
+                detector.reset()
             }
             current = q
-            if (learned != request.revision) {
-                stage.learn(if (request.learn) 94 else 0)
-                learned = request.revision
+            if (handledLearning != request.revision) {
+                detector.learn(if (request.learn) 94 else 0)
+                handledLearning = request.revision
             }
             if (reset != noiseReset) {
                 gate.reset()
                 reset = noiseReset
             }
             val target = q.target?.let(q::targetHz)
-            val focusRatio = 2.0.pow(Pitch.FOCUS_CENTS / 1200.0)
-            val (low, high) = if (target != null) target / focusRatio to target * focusRatio
-                else InstrumentProfiles.ranges[q.profile]
-            val wasLearning = stage.learning
-            val simple = q.mode == "Normal" && target == null
-            val spectral = if (!simple || wasLearning) stage.detect(frame, now, q.mode, low, high, target) else null
-            System.arraycopy(frame, frame.size - yinFrame.size, yinFrame, 0, yinFrame.size)
-            val hz = when {
-                wasLearning -> null
-                simple -> Pitch.detect(yinFrame, rate)?.takeIf { it in low..high }
-                spectral != null -> {
-                    val yin = Pitch.detect(yinFrame, rate)
-                    if (yin != null && yin in low..high && abs(Pitch.cents(yin, spectral)) < 20) (spectral + yin) / 2
-                    else spectral
-                }
-                else -> null
-            }
+            val wasLearning = detector.learning
+            val hz = detector.detect(frame, now, q.mode, q.profile, target)
             val db = Pitch.level(frame)
             val threshold = gate.update(db, hz != null, q.automatic, q.threshold)
-            val raw = if (gate.accept(db, threshold)) hz?.let { q.reading(it) } else null
-            val detected = lastValid
-            if (raw == null && detected != null && now - detected > 300) {
-                tracker.reset()
-                average.reset()
-                motion.reset()
-                lastDisplay = null
-                lastValid = null
-            }
+            val accepted = if (gate.accept(db, threshold)) hz else null
             val confirmation = if (q.mode == "Stage" && q.target == null) max(150, q.stability) else q.stability
-            val confirmed = tracker.accept(raw, now, confirmation)
-            val visible = tracker.confirmed
-            if (raw != null) lastValid = now
-            var display: Reading? = null
-            var fast: Reading? = null
-            if (raw != null && visible != null) {
-                val coherent = confirmed ?: q.reading(raw.hz, visible.midi)?.takeIf { abs(it.cents) <= 145 }
-                if (coherent != null) {
-                    fun read(hz: Double) = q.reading(hz, visible.midi) ?: coherent
-                    fast = motion.add(coherent, now, 85, ::read)
-                    val averaged = average.add(coherent, now, q.interval, ::read)
-                    val shownAt = lastDisplay
-                    if (shownAt == null || average.changed || now - shownAt >= q.interval) {
-                        lastDisplay = now
-                        display = averaged
-                    }
-                }
-            }
-            val live = lastValid != null && visible != null && !wasLearning
+            val update = tracking.add(accepted, now, q.interval, confirmation, q::reading)
             val status = if (wasLearning) "Learning background…" else "Listening…"
             runOnUiThread {
                 if (running && config == q && learning == request) {
                     deck.meter(db, threshold)
-                    display?.let { deck.show(it, q.targetHz(it.midi)) }
-                    deck.signal(live, fast?.cents, q.hold, status)
+                    update.display?.let { deck.show(it, q.targetHz(it.midi)) }
+                    deck.signal(update.live && !wasLearning, update.motionCents, q.hold, status)
                 }
             }
         }
