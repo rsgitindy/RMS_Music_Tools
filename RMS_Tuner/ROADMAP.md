@@ -10,3 +10,6 @@ Priority: correct sustained-note pitch tracking and bounded reacquisition withou
 - Pending v0.3.1 display redesign: circular strobe indicator and orientation-only rotation; evaluate optional realistic turntable theme separately before implementation.
 
 - Pending v0.3.1: independent temperament/stretch tuning setting with automatic instrument defaults and manual override.
+
+## v0.4.0 handoff
+The authorized next development iteration is v0.4.0. See docs/V0.4.0_DEVELOPMENT_PLAN.md and docs/V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.

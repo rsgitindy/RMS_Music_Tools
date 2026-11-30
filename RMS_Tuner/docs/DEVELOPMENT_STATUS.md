@@ -16,3 +16,6 @@ User requests circular main indicator with 2–3 strobe rings, largest possible 
 
 ## Pending temperament feature
 User requests standard keyboard/horn temperament and stretch options, instrument-based automatic defaults, None for no instrument, and unrestricted manual selection. No implementation yet. Test automatic mapping, manual override persistence, equal temperament baseline, octave-dependent stretch, contextual harmonic targets, A4 calibration and Focus/strobe consistency. Preset numerical values remain to be researched and validated.
+
+## v0.4.0 handoff
+The authorized next development iteration is v0.4.0. See V0.4.0_DEVELOPMENT_PLAN.md and V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.

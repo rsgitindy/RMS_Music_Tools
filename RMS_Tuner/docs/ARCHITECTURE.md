@@ -9,3 +9,6 @@ In Response.add(), expire historical samples before outlier rejection; bound rej
 
 ## Proposed tuning target model (pending)
 Separate detection profile from tuning target profile. Compute targetHz = equalTemperedHz * 2^(offsetCents/1200), where offsets may depend on note/register, tonal center, or explicitly selected harmonic partial. Calculate cents relative to corrected target, including Focus and strobe behavior; preserve measured Hz and A4 reference semantics. Avoid claiming universal piano stretch factors or horn corrections. Validate sourced preset curves, interpolation, reference anchoring, and harmonic context before release.
+
+## v0.4.0 handoff
+The authorized next development iteration is v0.4.0. See V0.4.0_DEVELOPMENT_PLAN.md and V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. No implementation or release changes in this documentation commit.
