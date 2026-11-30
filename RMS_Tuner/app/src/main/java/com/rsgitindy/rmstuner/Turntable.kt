@@ -222,7 +222,7 @@ private class DeckSurface(context: Context) : View(context) {
     var reading: Reading? = null
     var live = false
     var level = -120.0
-    var threshold = -65.0
+    var threshold = -40.0
     var message = "Listening…"
     var tolerance = 3.0
     var motionCents = 0.0
@@ -394,7 +394,12 @@ private class DeckSurface(context: Context) : View(context) {
 
     private fun tonearm(c: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
         p.color = Color.WHITE
-        art.set(left, top, right, bottom)
+        val scale = min((right - left) / arm.width, (bottom - top) / arm.height)
+        val halfWidth = arm.width * scale / 2
+        val halfHeight = arm.height * scale / 2
+        val x = (left + right) / 2
+        val y = (top + bottom) / 2
+        art.set(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)
         c.drawBitmap(arm, null, art, p)
     }
 

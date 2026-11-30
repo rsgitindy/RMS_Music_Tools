@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.4.1 development preview
-Automatic sensitivity starts at −40 dBFS and adapts upward to sustained, louder background. A red Record button captures eight seconds of audio while tuning continues and asks for an optional note before saving a WAV.
+Automatic sensitivity starts at −40 dBFS and adapts upward to sustained, louder background. A red Record button captures eight seconds of audio while tuning continues and asks for an optional note before saving a WAV. The newly rendered tonearm includes the entire assembly and keeps its natural proportions in both layouts.
 
 ## 0.4.0 development preview
 Continuous cent tracking and bounded sustained-note reacquisition, with separate note confirmation and preserved Stage and Focus detection. Independent temperament and stretch targets, rebuilt two-orientation turntable, three strobe rings, live faders, groove reflection and About / Help. Physical acceptance pending.

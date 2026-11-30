@@ -9,6 +9,7 @@ from pathlib import Path
 PACKAGE = "com.rsgitindy.rmstuner"
 REPORTS = Path("app/build/reports/deck")
 CONTROLS = ("Settings and help", "A4 reference", "Detection mode", "Sensitivity")
+RECORD = "Record eight seconds of audio"
 
 
 def adb(*args):
@@ -37,14 +38,14 @@ def check_controls(width, height, minimum):
     found = {}
     for node in hierarchy().iter("node"):
         label = node.attrib.get("content-desc", "")
-        for name in CONTROLS:
+        for name in (*CONTROLS, RECORD):
             if label.startswith(name) and node.attrib.get("clickable") == "true":
                 x0, y0, x1, y1 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
                 assert 0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height, (label, node.attrib)
                 assert x1 - x0 >= minimum and y1 - y0 >= minimum, (label, node.attrib)
                 found[name] = ((x0 + x1) // 2, (y0 + y1) // 2)
-    assert set(found) == set(CONTROLS), found
-    assert sorted(found, key=lambda key: found[key][1]) == list(CONTROLS), found
+    assert set(found) == set((*CONTROLS, RECORD)), found
+    assert sorted(CONTROLS, key=lambda key: found[key][1]) == list(CONTROLS), found
     return found
 
 
