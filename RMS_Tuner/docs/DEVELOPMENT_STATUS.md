@@ -13,3 +13,6 @@ Regression plan: phase-continuous sweeps and steps in both directions exceeding 
 
 ## Pending display feedback
 User requests circular main indicator with 2–3 strobe rings, largest possible note, and landscape rotation of only the main indicator rather than reformatting controls. Optional realistic audio turntable theme requested as mockup for evaluation. No implementation yet. Test readability, clipping, touch targets and orientation transitions on physical Android; preserve existing controls and detection behavior.
+
+## Pending temperament feature
+User requests standard keyboard/horn temperament and stretch options, instrument-based automatic defaults, None for no instrument, and unrestricted manual selection. No implementation yet. Test automatic mapping, manual override persistence, equal temperament baseline, octave-dependent stretch, contextual harmonic targets, A4 calibration and Focus/strobe consistency. Preset numerical values remain to be researched and validated.

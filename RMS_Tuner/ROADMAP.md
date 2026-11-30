@@ -8,3 +8,5 @@
 Priority: correct sustained-note pitch tracking and bounded reacquisition without degrading Stage noise rejection. See docs/DEVELOPMENT_STATUS.md for defect and regression plan. Continue Android-only field testing; defer implementation until authorized.
 
 - Pending v0.3.1 display redesign: circular strobe indicator and orientation-only rotation; evaluate optional realistic turntable theme separately before implementation.
+
+- Pending v0.3.1: independent temperament/stretch tuning setting with automatic instrument defaults and manual override.

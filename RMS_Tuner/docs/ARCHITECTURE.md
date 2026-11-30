@@ -6,3 +6,6 @@ Normal uses legacy YIN; Stage uses 8192-sample Hann window, 16384-point FFT, int
 
 ## Proposed v0.3.1 correction (not implemented)
 In Response.add(), expire historical samples before outlier rejection; bound rejected candidate/history lifetime. Use logarithmic delta cents = 1200 * log2(newHz / oldHz), not fixed Hz thresholds: +25 cents is approximately +1.45% (0.80 Hz at 55 Hz, 6.40 Hz at 440 Hz). Evaluate trajectory, cents/second, continuity, confidence and harmonic evidence; accept coherent sustained changes while rejecting brief interference and octave errors. Inspect StageEngine tracking/ambiguity and gate/confirmation interactions for additional causes. Keep detection independent of display timing; preserve Focus capture range.
+
+## Proposed tuning target model (pending)
+Separate detection profile from tuning target profile. Compute targetHz = equalTemperedHz * 2^(offsetCents/1200), where offsets may depend on note/register, tonal center, or explicitly selected harmonic partial. Calculate cents relative to corrected target, including Focus and strobe behavior; preserve measured Hz and A4 reference semantics. Avoid claiming universal piano stretch factors or horn corrections. Validate sourced preset curves, interpolation, reference anchoring, and harmonic context before release.
