@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var handledLearning = 0
     private var awake = true
     private var strobe = true
+    private var damping = 2
     private val prefs by lazy { getSharedPreferences("tuner", MODE_PRIVATE) }
 
     private data class LearningRequest(val revision: Int = 0, val learn: Boolean = false)
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         )
         awake = prefs.getBoolean("awake", true)
         strobe = prefs.getBoolean("strobe", true)
+        damping = prefs.getInt("damping", 2).coerceIn(0, 3)
         deck = Turntable(this, ::gear, ::reference, ::chooseStage, ::sensitivity, ::record)
         setContentView(deck)
         updateControls()
@@ -87,7 +89,7 @@ class MainActivity : Activity() {
         if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val q = config
-        deck.configure(q.a4, q.tolerance, q.mode, q.target, q.automatic, q.threshold, strobe)
+        deck.configure(q.a4, q.tolerance, q.mode, q.target, q.automatic, q.threshold, strobe, damping)
     }
 
     private fun save(reset: Boolean = true) {
@@ -96,7 +98,7 @@ class MainActivity : Activity() {
             .putInt("interval", q.interval).putBoolean("auto", q.automatic)
             .putFloat("threshold", q.threshold.toFloat()).putBoolean("hold", q.hold)
             .putInt("target", q.target ?: -1).putString("mode", q.mode).putInt("profile", q.profile)
-            .putInt("stability", q.stability).putBoolean("awake", awake).putBoolean("strobe", strobe)
+            .putInt("stability", q.stability).putBoolean("awake", awake).putBoolean("strobe", strobe).putInt("damping", damping)
             .putString("temperament", q.tuning.profile.name).putInt("tonic", q.tuning.tonic)
             .putInt("hornFundamental", q.tuning.fundamental).putInt("hornPartial", q.tuning.partial)
             .apply { q.tuning.custom.forEachIndexed { i, cents -> putFloat("offset"+i, cents.toFloat()) } }.apply()
@@ -114,7 +116,7 @@ class MainActivity : Activity() {
                     3 -> help()
                     4 -> technicalReference()
                     5 -> AlertDialog.Builder(this).setTitle("About RMS Tuner")
-                        .setMessage("Version 0.4.2\nAndroid chromatic strobe tuner\nRMS Music Tools")
+                        .setMessage("Version 0.4.3\nAndroid chromatic strobe tuner\nRMS Music Tools")
                         .setPositiveButton("Close", null).show()
                 }
             }.show()
@@ -155,6 +157,13 @@ class MainActivity : Activity() {
     private fun displayMenu() {
         val p = panel()
         p.addView(Button(this).apply { text = "Display averaging and refresh · " + config.interval + " ms"; setOnClickListener { numericPreference(2) } })
+        val dampingChoice = p.select("Fader Damping", arrayOf("Off", "Light", "Normal", "Heavy"), damping)
+        dampingChoice.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (damping != position) { damping = position; save(false) }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
         p.toggle("Hold last reading", config.hold).setOnCheckedChangeListener { _, v -> config = config.copy(hold = v); save(false) }
         p.toggle("Keep screen awake", awake).setOnCheckedChangeListener { _, v -> awake = v; save(false) }
         p.toggle("Show strobe rings", strobe).setOnCheckedChangeListener { _, v -> strobe = v; save(false) }

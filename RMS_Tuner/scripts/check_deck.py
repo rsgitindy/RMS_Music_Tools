@@ -45,7 +45,11 @@ def check_controls(width, height, minimum):
                 assert x1 - x0 >= minimum and y1 - y0 >= minimum, (label, node.attrib)
                 found[name] = ((x0 + x1) // 2, (y0 + y1) // 2)
     assert set(found) == set((*CONTROLS, RECORD)), found
-    assert sorted(CONTROLS[:3], key=lambda key: found[key][1]) == list(CONTROLS[:3]), found
+    if width > height:
+        assert sorted(CONTROLS[:3], key=lambda key: found[key][1]) == list(CONTROLS[:3]), found
+    else:
+        assert found["A4 reference"][0] < found["Detection mode"][0], found
+        assert abs(found["A4 reference"][1] - found["Detection mode"][1]) <= minimum // 2, found
     return found
 
 
@@ -97,7 +101,7 @@ def main():
         raise AssertionError("User Guide menu item missing")
     help_text = [item.attrib.get("text", "") for item in hierarchy().iter("node")]
     assert "User Guide" in help_text and any(
-        item.startswith("RMS Tuner 0.4.2.") for item in help_text
+        item.startswith("RMS Tuner 0.4.3.") for item in help_text
     ), help_text
     adb("shell", "input", "keyevent", "4")
 

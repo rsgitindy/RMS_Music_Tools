@@ -94,7 +94,7 @@ internal class Turntable(
     }
 
     fun configure(reference: Double, tolerance: Double, mode: String, target: Int?,
-                  automatic: Boolean, threshold: Double, rings: Boolean) {
+                  automatic: Boolean, threshold: Double, rings: Boolean, damping: Int) {
         a4.text = format("A4 = %.1f Hz", reference)
         a4.contentDescription = "A4 reference, " + format("%.1f hertz", reference)
         val modeLabel = if (target != null) "● Focus · " + Pitch.name(target) + " ▾" else "● " + mode + " Mode ▾"
@@ -107,6 +107,7 @@ internal class Turntable(
         gate.contentDescription = if (automatic) "Sensitivity, automatic" else "Sensitivity, manual threshold $threshold dBFS"
         surface.tolerance = tolerance
         surface.rings = rings
+        surface.damping = damping
         surface.target = target
         surface.invalidate()
     }
@@ -179,7 +180,7 @@ internal class Turntable(
         surface.setLayout(landscape, scale, xOrigin, yOrigin)
         for ((i, rect) in positions().withIndex()) {
             val button = buttons[i]
-            val styledSize = (if (i == 0) 30f else if (i == 3) 19f else 22f) * scale
+            val styledSize = (if (i == 0) 30f else if (!landscape) 18f else 22f) * scale
             button.setTextSize(TypedValue.COMPLEX_UNIT_PX, styledSize.coerceAtLeast(1f))
             button.measure(exact((rect.width() * scale).roundToInt().coerceAtLeast(minimumTouch)),
                 exact((rect.height() * scale).roundToInt().coerceAtLeast(minimumTouch)))
@@ -198,7 +199,7 @@ internal class Turntable(
             val left = (xOrigin + rect.centerX() * scale - button.measuredWidth / 2f).roundToInt()
                 .coerceIn(0, (width - button.measuredWidth).coerceAtLeast(0))
             val desiredTop = (yOrigin + rect.centerY() * scale - button.measuredHeight / 2f).roundToInt()
-            val top = desiredTop.coerceAtLeast(nextTop).coerceAtMost((height - button.measuredHeight).coerceAtLeast(0))
+            val top = (if (landscape) desiredTop.coerceAtLeast(nextTop) else desiredTop).coerceAtMost((height - button.measuredHeight).coerceAtLeast(0))
             button.layout(left, top, left + button.measuredWidth, top + button.measuredHeight)
             nextTop = top + button.measuredHeight
         }
@@ -207,8 +208,8 @@ internal class Turntable(
         val gl = (xOrigin + gx * scale - gate.measuredWidth / 2f).roundToInt()
         val gt = (yOrigin + gy * scale - gate.measuredHeight / 2f).roundToInt()
         gate.layout(gl, gt, gl + gate.measuredWidth, gt + gate.measuredHeight)
-        val recordX = if (landscape) 222f else 48f
-        val recordY = if (landscape) 365f else 490f
+        val recordX = if (landscape) 249f else 62f
+        val recordY = if (landscape) 340f else 531f
         val recordLeft = (xOrigin + recordX * scale - recordButton.measuredWidth / 2f).roundToInt()
             .coerceIn(0, (width - recordButton.measuredWidth).coerceAtLeast(0))
         val recordTop = (yOrigin + recordY * scale - recordButton.measuredHeight / 2f).roundToInt()
@@ -220,15 +221,18 @@ internal class Turntable(
     private fun exact(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
 
     private companion object {
-        val PORTRAIT_CONTROLS = arrayOf(RectF(267f, 42f, 327f, 92f), RectF(198f, 104f, 360f, 145f),
-            RectF(198f, 153f, 360f, 197f))
-        val LANDSCAPE_CONTROLS = arrayOf(RectF(777f, 90f, 833f, 144f), RectF(623f, 155f, 833f, 205f),
-            RectF(623f, 219f, 833f, 273f))
+        val PORTRAIT_CONTROLS = arrayOf(RectF(310f, 42f, 370f, 92f), RectF(48f, 150f, 192f, 200f),
+            RectF(205f, 150f, 360f, 200f))
+        val LANDSCAPE_CONTROLS = arrayOf(RectF(777f, 100f, 833f, 154f), RectF(623f, 177f, 833f, 227f),
+            RectF(623f, 245f, 833f, 299f))
     }
 }
 
 private class DeckSurface(context: Context) : View(context) {
     var recording = false
+    var damping = 2
+    private val faders = FaderMotion()
+    private var lastFaderDraw = 0L
     var reading: Reading? = null
     var live = false
     var level = -120.0
@@ -318,6 +322,11 @@ private class DeckSurface(context: Context) : View(context) {
         lastDraw = if (live || abs(motion.reflection) > 0f) frame else 0
         motion.advance(elapsed, motionCents, tolerance, live, rings)
         val r = reading
+        val dt = if (lastFaderDraw == 0L) 0.0 else (frame - lastFaderDraw).coerceAtLeast(0L) / 1000.0
+        lastFaderDraw = frame
+        val moving = faders.advance(dt, ((level + 60) / 60).coerceIn(0.0, 1.0),
+            if (live && r != null) ((motionCents + 20) / 40).coerceIn(0.0, 1.0) else null,
+            r != null, damping)
         val tint = r?.let { intonationColor(if (live) motionCents else it.cents, tolerance) } ?: idle
         c.save()
         c.translate(xOrigin, yOrigin)
@@ -326,10 +335,12 @@ private class DeckSurface(context: Context) : View(context) {
         p.color = Color.WHITE
         c.drawBitmap(if (landscape) panelLandscape else panelPortrait, null, panel, p)
         c.save()
-        val bx = if (landscape) 718f else 134f
-        val by = if (landscape) 82f else 77f
+        val bx = if (landscape) 718f else 151f
+        val by = if (landscape) 92f else 77f
         c.rotate(-10f, bx, by)
-        art.set(bx - 109f, by - 31f, bx + 109f, by + 31f)
+        val brandHalf = if (landscape) 109f else 126f
+        val brandHeight = brandHalf * 31f / 109f
+        art.set(bx - brandHalf, by - brandHeight, bx + brandHalf, by + brandHeight)
         c.drawBitmap(brand, null, art, p)
         c.restore()
         if (landscape) {
@@ -337,16 +348,16 @@ private class DeckSurface(context: Context) : View(context) {
             fader(c, 163f, 354f, 96f, true, false, tint)
             platter(c, 416f, 210f, 178f, tint)
             tonearm(c, 463f, 24f, 621f, 396f)
-            recordLight(c, 222f, 365f)
+            recordLight(c, 249f, 340f)
         } else {
             fader(c, 359f, 54f, 345f, false, true, tint)
             fader(c, 434f, 54f, 345f, false, false, tint)
             platter(c, 184.5f, 676f, 166f, tint)
             tonearm(c, 237.5f, 495f, 381.5f, 834f)
-            recordLight(c, 48f, 490f)
+            recordLight(c, 62f, 531f)
         }
         c.restore()
-        if (live || abs(motion.reflection) > 0f) postInvalidateOnAnimation()
+        if (live || moving || abs(motion.reflection) > 0f) postInvalidateOnAnimation()
     }
 
     private fun recordLight(c: Canvas, x: Float, y: Float) {
@@ -405,7 +416,7 @@ private class DeckSurface(context: Context) : View(context) {
         val note = r?.let { it.note + it.octave } ?: target?.let(Pitch::name) ?: "—"
         label(c, r?.let { format("%.2f Hz", it.hz) } ?: message, x, y - radius * .42f,
             radius * if (r != null) .155f else .094f, parchment, true)
-        label(c, note, x, y + radius * .28f, radius * if (note.length > 2) .65f else .82f, tint, true)
+        noteLabel(c, note, x, y + radius * .28f, radius * if (note.length > 2) .65f else .82f, tint)
         if (r != null) {
             val cents = if (live) motionCents else r.cents
             label(c, format("%+.1f¢", cents), x, y + radius * .56f, radius * .23f, tint, true)
@@ -428,7 +439,7 @@ private class DeckSurface(context: Context) : View(context) {
         val r = reading
         val inputAmount = ((level + 60) / 60).coerceIn(0.0, 1.0)
         val cents = if (live) motionCents else r?.cents ?: 0.0
-        val fraction = if (input) inputAmount else ((cents + 20) / 40).coerceIn(0.0, 1.0)
+        val fraction = if (input) faders.input else faders.intonation
         val length = abs(end - start)
         val point = (length * fraction).toFloat()
         c.save()
@@ -520,6 +531,30 @@ private class DeckSurface(context: Context) : View(context) {
             c.drawCircle(0f, 0f, 5.5f, p)
         }
         c.restore()
+    }
+
+    private fun noteLabel(c: Canvas, note: String, x: Float, y: Float, size: Float, color: Int) {
+        val index = note.indexOfFirst { it == '♯' || it == '♭' || it == '#' || it == 'b' }
+        if (index < 0) { label(c, note, x, y, size, color, true); return }
+        val left = note.substring(0, index)
+        val accidental = note.substring(index, index + 1)
+        val right = note.substring(index + 1)
+        p.typeface = Typeface.DEFAULT_BOLD
+        p.color = color
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = size
+        val lw = p.measureText(left)
+        val rw = p.measureText(right)
+        p.textSize = size * .5f
+        val aw = p.measureText(accidental)
+        val gap = size * .025f
+        val start = x - (lw + aw + rw + 2 * gap) / 2
+        p.textSize = size
+        c.drawText(left, start, y, p)
+        p.textSize = size * .5f
+        c.drawText(accidental, start + lw + gap, y - size * .38f, p)
+        p.textSize = size
+        c.drawText(right, start + lw + aw + 2 * gap, y, p)
     }
 
     private fun label(c: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
