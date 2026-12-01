@@ -17,3 +17,6 @@ Automatic threshold bounded to −75 to −50 dBFS; strong unpitched sounds do n
 
 ## 0.3.0 Stage engine
 Normal uses legacy YIN; Stage uses 8192-sample Hann window, 16384-point FFT, interpolated peaks, harmonic scoring, tracked pitch preference and ambiguity rejection. YIN refines agreeing spectral estimates. Focus restricts candidate fundamentals to ±75 cents of selected concert note, not a physical microphone beam or source separator. Instrument profiles are approximate sounding ranges. Learn background averages 94 frames (~2 seconds), subtracts persistent spectral power; clear via mode menu. Background is session-only. Unprocessed microphone when supported, voice recognition then MIC fallback. Stage confirmation at least 150 ms. Default Stage. Test competing tones at −20/−10/−6/−3/0 dB, random noise, harmonic and octave errors, transitions, focus, background learning and actual stage use; benchmark CPU and battery. No measured stage performance yet.
+
+## 0.4.3 changes
+Fader Damping under Display & Behavior affects cap motion only. Off, Light, Normal (default), Heavy. Sharp and flat signs are superscripted. Portrait A4 and mode controls sit side by side. Build validation pending.

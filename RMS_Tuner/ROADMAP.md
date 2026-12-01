@@ -14,5 +14,5 @@ Priority: correct sustained-note pitch tracking and bounded reacquisition withou
 ## Historical v0.4.0 handoff
 The authorized development iteration at that time was v0.4.0. See docs/V0.4.0_DEVELOPMENT_PLAN.md and docs/V0.4.0_ACCEPTANCE_CRITERIA.md. These supersede earlier pending v0.3.1 and rotation-only layout decisions. User-approved portrait and landscape references take precedence. This records the original planning decision.
 
-## Next: 0.4.3
-Approved visual-only fader damping and persistent Off/Light/Normal/Heavy setting. See docs/V0.4.3_FADER_DAMPING.md. Pending implementation. SPL calibration sharing remains future work.
+## 0.4.3 validation
+Approved visual-only fader damping and persistent Off/Light/Normal/Heavy setting. See docs/V0.4.3_FADER_DAMPING.md. Implemented in source; build and device validation pending. SPL calibration sharing remains future work.

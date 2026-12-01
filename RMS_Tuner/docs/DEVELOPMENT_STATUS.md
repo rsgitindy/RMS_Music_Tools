@@ -1,5 +1,8 @@
 # Status — 2026-11-30
 
+## 0.4.3 source
+Implemented approved damping, typography and layout adjustments. CI and physical validation pending; last validated APK 0.4.2.
+
 ## Current version — 0.4.2
 Verified [CI build](https://github.com/rsgitindy/RMS_Music_Tools/actions/runs/46450096089): compilation, unit tests and portrait/landscape smoke tests passed. User reports working well on phone; slider jerkiness is the next refinement. APK is a feature-branch test build, not a new public GitHub Release. Next planned version is 0.4.3; see [fader damping plan](V0.4.3_FADER_DAMPING.md).
 

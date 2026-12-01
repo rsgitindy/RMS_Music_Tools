@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.3 — 2026-11-30
+Visual-only fader damping with persistent Off/Light/Normal/Heavy modes, superscript accidentals with matching bold weight, portrait side-by-side controls and larger title, landscape lower controls, repositioned recording buttons. Build and device validation pending.
+
 ## 0.4.2 — 2026-11-30
 Compact red recording control, standalone hamburger, input-fader sensitivity access, adjusted platter/tonearm alignment, categorized settings and separate User Guide/Technical Reference/About. A4 and detection mode remain on deck. Corrected APK naming and smoke tests. CI passed; user reports working well.
 
